@@ -255,7 +255,7 @@ export class SupabaseDbAdapter implements DbAdapter {
     return {
       id: row.id as string,
       proposalId: (row.proposal_id as string | null) ?? undefined,
-      propertyId: row.property_id as string,
+      propertyId: (row.property_id as string | null) ?? undefined,
       senderId: row.sender_id as string,
       senderName: row.sender_name as string,
       senderRole: row.sender_role as UserRole,
@@ -1238,7 +1238,7 @@ export class SupabaseDbAdapter implements DbAdapter {
     const res = await this.pool.query(
       `INSERT INTO public.messages (id, proposal_id, property_id, sender_id, sender_name, sender_role, recipient_id, body)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [id, input.proposalId ?? null, input.propertyId, sender.id, sender.name, sender.role, input.recipientId, input.body.trim()]
+      [id, input.proposalId ?? null, input.propertyId ?? null, sender.id, sender.name, sender.role, input.recipientId, input.body.trim()]
     );
     return this.mapMessage(res.rows[0]);
   }

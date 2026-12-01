@@ -48,6 +48,7 @@ export function PropertyWizardClient({ editingProperty }: PropertyWizardClientPr
 
   return (
     <PropertyListingWizard
+      key={editingProperty?.id ?? 'new-property'}
       broker={user}
       editingProperty={editingProperty}
       onCancel={() => router.push('/broker/properties')}

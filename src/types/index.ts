@@ -215,7 +215,7 @@ export interface Visit {
 export interface Message {
   id: string;
   proposalId?: string;
-  propertyId: string;
+  propertyId?: string;
   senderId: string;
   senderName: string;
   senderRole: UserRole;

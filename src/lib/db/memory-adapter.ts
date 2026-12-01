@@ -780,6 +780,9 @@ export class MemoryDbAdapter implements DbAdapter {
 
   async createMessage(sender: User, input: CreateMessageInput): Promise<Message> {
     await this.ensureReady();
+    if (sender.id === input.recipientId) {
+      throw new AppError('Cannot send a message to yourself', 400, 'BAD_REQUEST');
+    }
     const created: Message = {
       id: makeId('msg'),
       proposalId: input.proposalId,

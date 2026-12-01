@@ -326,7 +326,7 @@ export class SqliteDbAdapter implements DbAdapter {
       CREATE TABLE IF NOT EXISTS messages (
         id TEXT PRIMARY KEY,
         proposal_id TEXT REFERENCES proposals(id) ON DELETE SET NULL,
-        property_id TEXT NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+        property_id TEXT REFERENCES properties(id) ON DELETE CASCADE,
         sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         sender_name TEXT NOT NULL,
         sender_role TEXT NOT NULL,
@@ -367,6 +367,34 @@ export class SqliteDbAdapter implements DbAdapter {
         PRIMARY KEY (user_id, property_id)
       );
     `);
+
+    const messageColumns = this.db.prepare('PRAGMA table_info(messages)').all() as Array<{
+      name: string;
+      notnull: number;
+    }>;
+    if (messageColumns.some((column) => column.name === 'property_id' && column.notnull === 1)) {
+      this.db.exec(`
+        PRAGMA foreign_keys = OFF;
+        BEGIN IMMEDIATE;
+        CREATE TABLE messages_rebuild (
+          id TEXT PRIMARY KEY,
+          proposal_id TEXT REFERENCES proposals(id) ON DELETE SET NULL,
+          property_id TEXT REFERENCES properties(id) ON DELETE CASCADE,
+          sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          sender_name TEXT NOT NULL,
+          sender_role TEXT NOT NULL,
+          recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          body TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        INSERT INTO messages_rebuild SELECT * FROM messages;
+        DROP TABLE messages;
+        ALTER TABLE messages_rebuild RENAME TO messages;
+        CREATE INDEX IF NOT EXISTS messages_property_idx ON messages(property_id, created_at ASC);
+        COMMIT;
+        PRAGMA foreign_keys = ON;
+      `);
+    }
 
     const propertyColumns = this.db.prepare('PRAGMA table_info(properties)').all() as Array<{ name: string }>;
     if (!propertyColumns.some((column) => column.name === 'broker_rera_authority')) {
@@ -621,7 +649,7 @@ export class SqliteDbAdapter implements DbAdapter {
         insertMsg.run(
           m.id,
           m.proposalId ?? null,
-          m.propertyId,
+          m.propertyId ?? null,
           m.senderId,
           m.senderName,
           m.senderRole,
@@ -2177,7 +2205,7 @@ export class SqliteDbAdapter implements DbAdapter {
       .run(
         id,
         input.proposalId ?? null,
-        input.propertyId,
+        input.propertyId ?? null,
         sender.id,
         sender.name,
         sender.role,

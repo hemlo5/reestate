@@ -188,7 +188,7 @@ create index if not exists visits_broker_idx on public.visits (broker_id, create
 create table if not exists public.messages (
   id text primary key,
   proposal_id text references public.proposals(id) on delete set null,
-  property_id text not null references public.properties(id) on delete cascade,
+  property_id text references public.properties(id) on delete cascade,
   sender_id text not null references public.users(id) on delete cascade,
   sender_name text not null,
   sender_role text not null check (sender_role in ('seeker', 'broker')),

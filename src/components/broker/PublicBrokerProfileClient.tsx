@@ -121,7 +121,7 @@ export function PublicBrokerProfileClient({
       return;
     }
     if (!inquiryBody.trim()) return;
-    const targetPropId = activeProps[0]?.id || brokerProperties[0]?.id || 'general';
+    const targetPropId = activeProps[0]?.id || brokerProperties[0]?.id;
     setError('');
     setBusy(true);
     try {

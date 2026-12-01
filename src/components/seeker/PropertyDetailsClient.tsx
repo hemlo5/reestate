@@ -39,6 +39,7 @@ export function PropertyDetailsClient({
 }: PropertyDetailsClientProps) {
   const router = useRouter();
   const { user, demoUsers, switchDemoUser } = useSession();
+  const isOwnListing = user?.id === property.brokerId;
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [isSaved, setIsSaved] = useState(initialSaved);
@@ -60,6 +61,25 @@ export function PropertyDetailsClient({
     setMessages(initialMessages);
     setVisits(initialVisits);
   }, [initialSaved, initialMessages, initialVisits]);
+
+  useEffect(() => {
+    if (!user || !showMessagePanel || isOwnListing) return;
+    let active = true;
+    const refreshMessages = async () => {
+      try {
+        const result = await apiClient.listMessages(property.id);
+        if (active) setMessages(result.messages);
+      } catch {
+        // Keep the conversation visible if a background refresh fails.
+      }
+    };
+    void refreshMessages();
+    const timer = window.setInterval(() => void refreshMessages(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [user, showMessagePanel, isOwnListing, property.id]);
 
   const handleToggleSave = async () => {
     if (!user) {
@@ -332,6 +352,14 @@ export function PropertyDetailsClient({
             </div>
 
             {/* Primary Action Buttons */}
+            {isOwnListing ? (
+              <Link
+                href={`/broker/properties/${property.id}/edit`}
+                className="mt-5 min-h-[48px] px-4 py-2.5 rounded-2xl bg-[#1A56FF] hover:bg-[#1244D8] text-white text-sm font-semibold inline-flex items-center justify-center"
+              >
+                Manage and Edit Listing
+              </Link>
+            ) : (
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
@@ -357,6 +385,7 @@ export function PropertyDetailsClient({
                 <span>Schedule Visit</span>
               </button>
             </div>
+            )}
 
             {actionError && (
               <p className="mt-3 text-xs font-medium text-red-600" role="alert">
@@ -413,7 +442,7 @@ export function PropertyDetailsClient({
             )}
 
             {/* Schedule Visit Form */}
-            {showVisitForm && user && (
+            {showVisitForm && user && !isOwnListing && (
               <form
                 onSubmit={handleBookVisit}
                 className="mt-5 pt-5 border-t border-[#E6E9EF] space-y-4"
@@ -485,7 +514,7 @@ export function PropertyDetailsClient({
             )}
 
             {/* Direct Broker Messaging Thread */}
-            {showMessagePanel && user && (
+            {showMessagePanel && user && !isOwnListing && (
               <div className="mt-5 pt-5 border-t border-[#E6E9EF] space-y-3">
                 <h3 className="font-display text-sm font-bold text-[#0B1324]">
                   Direct Conversation with {property.brokerName}

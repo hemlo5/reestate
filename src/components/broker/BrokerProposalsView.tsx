@@ -24,7 +24,7 @@ interface BrokerProposalsViewProps {
   requirements: Requirement[];
   messages: Message[];
   onSendMessage: (payload: {
-    propertyId: string;
+    propertyId?: string;
     recipientId: string;
     proposalId?: string;
     body: string;
@@ -56,12 +56,39 @@ export function BrokerProposalsView({
   onUpdateProposal,
 }: BrokerProposalsViewProps) {
   const [replyTextByProp, setReplyTextByProp] = useState<Record<string, string>>({});
+  const [directReplyByThread, setDirectReplyByThread] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<'All' | ProposalLifecycleStatus>('All');
 
   const brokerProposals = proposals.filter((p) => p.brokerId === broker.id);
   const visibleProposals = brokerProposals.filter((p) =>
     statusFilter === 'All' ? true : formatProposalLifecycle(p) === statusFilter
   );
+  const directThreads = new Map<string, Message[]>();
+  for (const message of messages) {
+    if (message.proposalId) continue;
+    const peerId = message.senderId === broker.id ? message.recipientId : message.senderId;
+    const threadKey = `${message.propertyId ?? 'profile'}:${peerId}`;
+    directThreads.set(threadKey, [...(directThreads.get(threadKey) ?? []), message]);
+  }
+  for (const [threadKey, thread] of directThreads) {
+    directThreads.set(
+      threadKey,
+      thread.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    );
+  }
+
+  const handleDirectReply = async (threadKey: string, thread: Message[]) => {
+    const text = (directReplyByThread[threadKey] || '').trim();
+    if (!text || thread.length === 0) return;
+    const customerMessage = thread.find((message) => message.senderId !== broker.id);
+    if (!customerMessage) return;
+    await onSendMessage({
+      propertyId: customerMessage.propertyId,
+      recipientId: customerMessage.senderId,
+      body: text,
+    });
+    setDirectReplyByThread((prev) => ({ ...prev, [threadKey]: '' }));
+  };
 
   const handleReply = async (proposal: Proposal) => {
     const text = (replyTextByProp[proposal.id] || '').trim();
@@ -94,6 +121,54 @@ export function BrokerProposalsView({
           </p>
         </div>
       </div>
+
+      <section className="mt-7 rounded-3xl border border-[#E6E9EF] bg-white p-5 sm:p-6">
+        <div>
+          <h2 className="font-display text-lg font-bold text-[#0B1324]">Customer messages</h2>
+          <p className="mt-1 text-sm text-[#5E687A]">Direct inquiries from customers about your listings or broker profile.</p>
+        </div>
+        {directThreads.size === 0 ? (
+          <p className="mt-4 rounded-2xl bg-[#F7F8FA] p-4 text-sm text-[#5E687A]">No direct customer messages yet. New inquiries will appear here.</p>
+        ) : (
+          <div className="mt-4 space-y-4">
+            {Array.from(directThreads.entries()).map(([threadKey, thread]) => {
+              const property = properties.find((item) => item.id === thread[0]?.propertyId);
+              const customer = thread.find((item) => item.senderId !== broker.id);
+              return (
+                <article key={threadKey} className="rounded-2xl border border-[#E6E9EF] p-4">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#0B1324]">{customer?.senderName ?? 'Customer'}</h3>
+                      <p className="text-xs text-[#5E687A]">{property?.title ?? 'Broker profile inquiry'}</p>
+                    </div>
+                    <span className="text-xs text-[#5E687A]">{thread.length} message{thread.length === 1 ? '' : 's'}</span>
+                  </div>
+                  <div className="mt-3 max-h-48 space-y-2 overflow-y-auto rounded-xl bg-[#F7F8FA] p-3">
+                    {thread.slice(-8).map((message) => (
+                      <div key={message.id} className={`max-w-[90%] rounded-xl px-3 py-2 text-xs ${message.senderId === broker.id ? 'ml-auto bg-[#1A56FF] text-white' : 'bg-white text-[#0B1324]'}`}>
+                        <p className="mb-0.5 font-semibold opacity-80">{message.senderName}</p>
+                        <p>{message.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <input
+                      value={directReplyByThread[threadKey] || ''}
+                      onChange={(event) => setDirectReplyByThread((prev) => ({ ...prev, [threadKey]: event.target.value }))}
+                      placeholder="Reply to customer..."
+                      aria-label="Reply to customer"
+                      className="min-h-[40px] flex-1 rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3 text-xs text-[#0B1324]"
+                    />
+                    <button type="button" onClick={() => void handleDirectReply(threadKey, thread)} disabled={!(directReplyByThread[threadKey] || '').trim()} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1A56FF] px-3.5 text-xs font-semibold text-white disabled:opacity-50">
+                      <Send className="h-3.5 w-3.5" /><span>Send</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Lifecycle Status Tabs */}
       <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1">

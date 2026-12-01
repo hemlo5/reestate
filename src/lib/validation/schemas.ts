@@ -230,7 +230,7 @@ export const updateVisitSchema = z.object({
 });
 
 export const createMessageSchema = z.object({
-  propertyId: z.string().trim().min(1),
+  propertyId: z.string().trim().min(1).optional(),
   proposalId: z.string().trim().min(1).optional(),
   recipientId: z.string().trim().min(1),
   body: z.string().trim().min(1, 'Message cannot be empty').max(2000),

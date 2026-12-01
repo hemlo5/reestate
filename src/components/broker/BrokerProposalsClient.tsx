@@ -67,6 +67,8 @@ export function BrokerProposalsClient({
     queryFn: async () => (await apiClient.listMessages()).messages,
     initialData: isBroker ? initialMessages : undefined,
     enabled: Boolean(isBroker),
+    refetchInterval: isBroker ? 5000 : false,
+    refetchIntervalInBackground: false,
   });
 
   useEffect(() => {
@@ -96,7 +98,7 @@ export function BrokerProposalsClient({
   const requirements = Array.from(reqMap.values());
 
   const handleSendMessage = async (payload: {
-    propertyId: string;
+    propertyId?: string;
     recipientId: string;
     proposalId?: string;
     body: string;

@@ -1444,7 +1444,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       .insert({
         id,
         proposal_id: input.proposalId ?? null,
-        property_id: input.propertyId,
+        property_id: input.propertyId ?? null,
         sender_id: sender.id,
         sender_name: sender.name,
         sender_role: sender.role,
