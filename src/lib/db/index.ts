@@ -19,6 +19,9 @@ abstract class BaseDelegatingAdapter implements DbAdapter {
   async getUserById(id: string) {
     return (await this.resolve()).getUserById(id);
   }
+  async getUserByUsername(username: string) {
+    return (await this.resolve()).getUserByUsername(username);
+  }
   async getUserByEmail(email: string) {
     return (await this.resolve()).getUserByEmail(email);
   }

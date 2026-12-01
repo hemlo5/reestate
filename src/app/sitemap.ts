@@ -66,7 +66,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   const brokerRoutes: MetadataRoute.Sitemap = brokers.map((broker) => ({
-    url: `${BASE_URL}/brokers/${broker.id}`,
+    url: `${BASE_URL}/brokers/${broker.username || broker.id}`,
     lastModified: now,
     changeFrequency: 'weekly',
     priority: 0.75,

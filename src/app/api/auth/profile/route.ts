@@ -9,7 +9,15 @@ export async function PUT(req: Request) {
     const raw = await parseJsonBody(req);
     const parsed = updateProfileSchema.parse(raw);
 
-    const updated = await getDb().updateUserProfile(actor.id, parsed);
+    const db = getDb();
+    if (parsed.username && parsed.username !== actor.username?.toLowerCase()) {
+      const owner = await db.getUserByUsername(parsed.username);
+      if (owner && owner.id !== actor.id) {
+        return NextResponse.json({ error: 'That username is already taken.', code: 'USERNAME_TAKEN' }, { status: 409 });
+      }
+    }
+
+    const updated = await db.updateUserProfile(actor.id, parsed);
     if (!updated) {
       return NextResponse.json({ error: 'User not found' }, { status: 404 });
     }

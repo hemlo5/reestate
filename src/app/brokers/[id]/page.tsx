@@ -12,7 +12,8 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const user = await getDb().getUserById(id);
+  const db = getDb();
+  const user = await db.getUserByUsername(id) ?? await db.getUserById(id);
 
   if (!user || user.role !== 'broker') {
     return { title: 'Broker Not Found' };
@@ -27,7 +28,7 @@ export async function generateMetadata({
   return {
     title,
     description,
-    alternates: { canonical: `/brokers/${user.id}` },
+    alternates: { canonical: `/brokers/${user.username || user.id}` },
     openGraph: {
       title,
       description,
@@ -45,20 +46,21 @@ export default async function BrokerProfilePage({
   const { id } = await params;
   const db = getDb();
 
-  const [rawBroker, viewer, reviews] = await Promise.all([
-    db.getUserById(id),
-    getSessionUser(),
-    db.listReviewsForBroker(id),
-  ]);
+  const rawBroker = await db.getUserByUsername(id) ?? await db.getUserById(id);
 
   if (!rawBroker || rawBroker.role !== 'broker') {
     notFound();
   }
 
+  const [viewer, reviews] = await Promise.all([
+    getSessionUser(),
+    db.listReviewsForBroker(rawBroker.id),
+  ]);
+
   const brokerProperties = [];
   let cursor: string | null = null;
   do {
-    const page = await db.listProperties({ brokerId: id, limit: 50, cursor });
+    const page = await db.listProperties({ brokerId: rawBroker.id, limit: 50, cursor });
     brokerProperties.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor);

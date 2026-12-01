@@ -46,7 +46,7 @@ export function BrokerDashboardClient({
   const [proposalModalReq, setProposalModalReq] = useState<Requirement | null>(null);
   const handleSharePortfolio = async () => {
     if (!user) return;
-    const portfolioUrl = `${window.location.origin}/brokers/${user.id}`;
+    const portfolioUrl = `${window.location.origin}/brokers/${user.username || user.email.split('@')[0]}`;
     try {
       await navigator.clipboard.writeText(portfolioUrl);
       window.alert('Public portfolio link copied to clipboard.');
@@ -149,7 +149,7 @@ export function BrokerDashboardClient({
         onFindLeads={() => router.push('/broker/leads')}
         onManageInventory={() => router.push('/broker/properties')}
         onViewProposals={() => router.push('/broker/proposals')}
-        onViewPublicProfile={() => router.push(`/brokers/${user.id}`)}
+        onViewPublicProfile={() => router.push(`/brokers/${user.username || user.id}`)}
         onSharePortfolio={() => void handleSharePortfolio()}
         onCompleteVerification={() => router.push('/broker/verification')}
         onSubmitProposalFor={(req) => setProposalModalReq(req)}

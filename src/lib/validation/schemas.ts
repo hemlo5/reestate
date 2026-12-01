@@ -87,6 +87,7 @@ export const registerSchema = z.object({
 });
 
 export const updateProfileSchema = z.object({
+  username: z.string().trim().min(1).max(30).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/, 'Use letters, numbers, dots, underscores, or hyphens for your username.').transform((value) => value.toLowerCase()).optional(),
   name: z.string().trim().min(2).max(120).optional(),
   phone: z.string().trim().min(6).max(30).optional(),
   city: z.string().trim().min(2).max(80).optional(),

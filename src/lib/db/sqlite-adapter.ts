@@ -28,6 +28,7 @@ import {
 } from '@/lib/matching';
 import { hashPassword } from '@/lib/auth/password';
 import { sanitizeUser } from '@/lib/auth/session';
+import { uniqueUsernameFromEmail, usernameBaseFromEmail } from '@/lib/auth/username';
 import type {
   CreateMessageInput,
   CreatePropertyInput,
@@ -63,6 +64,17 @@ function parseJson<T>(raw: unknown, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function awaitUniqueUsernameSync(email: string, used: Set<string>): string {
+  const base = usernameBaseFromEmail(email);
+  let candidate = base;
+  let suffix = 2;
+  while (used.has(candidate.toLowerCase())) {
+    const ending = String(suffix++);
+    candidate = `${base.slice(0, 30 - ending.length)}${ending}`;
+  }
+  return candidate;
 }
 
 function resolveWritableSqlitePath(): string {
@@ -149,6 +161,7 @@ export class SqliteDbAdapter implements DbAdapter {
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        username TEXT,
         phone TEXT NOT NULL DEFAULT '',
         role TEXT NOT NULL CHECK (role IN ('seeker', 'broker')),
         city TEXT NOT NULL DEFAULT 'Bengaluru',
@@ -362,6 +375,17 @@ export class SqliteDbAdapter implements DbAdapter {
     if (!propertyColumns.some((column) => column.name === 'broker_rera_id')) {
       this.db.exec("ALTER TABLE properties ADD COLUMN broker_rera_id TEXT NOT NULL DEFAULT ''");
     }
+    const userColumns = this.db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+    if (!userColumns.some((column) => column.name === 'username')) this.db.exec('ALTER TABLE users ADD COLUMN username TEXT');
+    const missingNames = this.db.prepare('SELECT id, email FROM users WHERE username IS NULL OR username = \'\' ORDER BY id').all() as Array<{ id: string; email: string }>;
+    const usedNames = new Set((this.db.prepare('SELECT username FROM users WHERE username IS NOT NULL').all() as Array<{ username: string }>).map(({ username }) => username.toLowerCase()));
+    const updateUsername = this.db.prepare('UPDATE users SET username = ? WHERE id = ?');
+    for (const account of missingNames) {
+      const username = awaitUniqueUsernameSync(account.email, usedNames);
+      usedNames.add(username.toLowerCase());
+      updateUsername.run(username, account.id);
+    }
+    this.db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_username_nocase_idx ON users(username COLLATE NOCASE)');
   }
 
   private async ensureReady(): Promise<void> {
@@ -383,8 +407,8 @@ export class SqliteDbAdapter implements DbAdapter {
       if (recheck.cnt > 0) return;
 
       const insertUser = this.db.prepare(`
-        INSERT INTO users (id, name, email, phone, role, city, avatar_url, auth_method, password_hash, is_demo, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (id, name, email, username, phone, role, city, avatar_url, auth_method, password_hash, is_demo, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertBrokerProfile = this.db.prepare(`
         INSERT INTO broker_profiles (
@@ -396,11 +420,15 @@ export class SqliteDbAdapter implements DbAdapter {
       `);
 
       const now = new Date().toISOString();
+      const seedUsernames = new Set<string>();
       for (const u of seed.users) {
+        const username = awaitUniqueUsernameSync(u.email, seedUsernames);
+        seedUsernames.add(username.toLowerCase());
         insertUser.run(
           u.id,
           u.name,
           u.email,
+          username,
           u.phone,
           u.role,
           u.city,
@@ -691,6 +719,7 @@ export class SqliteDbAdapter implements DbAdapter {
       id: userRow.id as string,
       name: userRow.name as string,
       email: userRow.email as string,
+      username: (userRow.username as string | null) || (userRow.email as string).split('@')[0].toLowerCase(),
       phone: (userRow.phone as string) || '',
       role: userRow.role as UserRole,
       city: (userRow.city as string) || 'Bengaluru',
@@ -963,6 +992,14 @@ export class SqliteDbAdapter implements DbAdapter {
     return this.mapUserRow(row, bpRow);
   }
 
+  async getUserByUsername(username: string): Promise<StoredUser | null> {
+    await this.ensureReady();
+    const row = this.db.prepare('SELECT * FROM users WHERE lower(username) = lower(?)').get(username.trim()) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const bp = row.role === 'broker' ? this.db.prepare('SELECT * FROM broker_profiles WHERE user_id = ?').get(row.id as string) as Record<string, unknown> | undefined : undefined;
+    return this.mapUserRow(row, bp);
+  }
+
   async listDemoUsers(): Promise<User[]> {
     await this.ensureReady();
     const rows = this.db
@@ -1007,17 +1044,19 @@ export class SqliteDbAdapter implements DbAdapter {
 
     const id = makeId(input.role);
     const now = new Date().toISOString();
+    const username = await uniqueUsernameFromEmail(input.email, async (candidate) => Boolean(await this.getUserByUsername(candidate)));
 
     this.withTransaction(() => {
       this.db
         .prepare(
-          `INSERT INTO users (id, name, email, phone, role, city, avatar_url, auth_method, password_hash, is_demo, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+          `INSERT INTO users (id, name, email, username, phone, role, city, avatar_url, auth_method, password_hash, is_demo, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
         )
         .run(
           id,
           input.name.trim(),
           input.email.trim().toLowerCase(),
+          username,
           input.phone.trim(),
           input.role,
           input.city?.trim() || 'Bengaluru',
@@ -1120,6 +1159,7 @@ export class SqliteDbAdapter implements DbAdapter {
     if (!existing) return null;
 
     const nextName = updates.name?.trim() || existing.name;
+    const nextUsername = updates.username?.trim().toLowerCase() || existing.username || existing.email.split('@')[0].toLowerCase();
     const nextPhone = updates.phone?.trim() || existing.phone;
     const nextCity = updates.city?.trim() || existing.city;
     const nextAvatar =
@@ -1131,9 +1171,9 @@ export class SqliteDbAdapter implements DbAdapter {
     this.withTransaction(() => {
       this.db
         .prepare(
-          `UPDATE users SET name = ?, phone = ?, city = ?, avatar_url = ? WHERE id = ?`
+          `UPDATE users SET name = ?, username = ?, phone = ?, city = ?, avatar_url = ? WHERE id = ?`
         )
-        .run(nextName, nextPhone, nextCity, nextAvatar, userId);
+        .run(nextName, nextUsername, nextPhone, nextCity, nextAvatar, userId);
 
       if (existing.role === 'broker' && updates.brokerProfile) {
         const prevBp = existing.brokerProfile;

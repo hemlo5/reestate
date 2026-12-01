@@ -50,6 +50,7 @@ export function mapSupabaseUser(
     id: row.id as string,
     name: row.name as string,
     email: row.email as string,
+    username: (row.username as string | null) || (row.email as string).split('@')[0].toLowerCase(),
     phone: (row.phone as string) || '',
     role: row.role as UserRole,
     city: (row.city as string) || 'Bengaluru',

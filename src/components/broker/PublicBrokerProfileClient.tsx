@@ -56,7 +56,7 @@ export function PublicBrokerProfileClient({
   const [shareMessage, setShareMessage] = useState('');
 
   const handleSharePortfolio = async () => {
-    const portfolioUrl = `${window.location.origin}/brokers/${broker.id}`;
+    const portfolioUrl = `${window.location.origin}/brokers/${broker.username || broker.id}`;
     try {
       await navigator.clipboard.writeText(portfolioUrl);
       setShareMessage('Portfolio link copied');

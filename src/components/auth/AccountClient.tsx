@@ -22,6 +22,7 @@ export function AccountClient() {
   const { user, demoUsers, switchDemoUser, updateProfile, logout, refreshSession } = useSession();
 
   const [name, setName] = useState(user?.name || '');
+  const [username, setUsername] = useState(user?.username || user?.email.split('@')[0] || '');
   const [phone, setPhone] = useState(user?.phone || '');
   const [city, setCity] = useState(user?.city || 'Bengaluru');
   const [agencyName, setAgencyName] = useState(user?.brokerProfile?.agencyName || '');
@@ -35,6 +36,7 @@ export function AccountClient() {
   useEffect(() => {
     if (user) {
       setName(user.name);
+      setUsername(user.username || user.email.split('@')[0]);
       setPhone(user.phone);
       setCity(user.city);
       setAgencyName(user.brokerProfile?.agencyName || '');
@@ -57,6 +59,7 @@ export function AccountClient() {
     setSaving(true);
     try {
       await updateProfile({
+        username: username.trim(),
         name: name.trim(),
         phone: phone.trim(),
         city: city.trim(),
@@ -244,7 +247,7 @@ export function AccountClient() {
           {user.brokerProfile && (
             <div className="flex flex-wrap gap-2">
               <Link
-                href={`/brokers/${user.id}`}
+                href={`/brokers/${user.username || user.id}`}
                 className="min-h-[40px] px-3.5 rounded-xl border border-[#E6E9EF] text-xs font-semibold text-[#0B1324] hover:bg-[#F7F8FA] inline-flex items-center gap-1.5"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
@@ -272,7 +275,12 @@ export function AccountClient() {
         )}
 
         <form onSubmit={handleSave} className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <label className="space-y-1.5">
+              <span className="text-xs font-semibold text-[#5E687A]">Username</span>
+              <input type="text" required minLength={1} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._-]*" value={username} onChange={(e) => setUsername(e.target.value)} className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]" />
+              <span className="block text-[11px] text-[#5E687A]">Your profile link: hemlo.in/brokers/{username || 'username'}</span>
+            </label>
             <label className="space-y-1.5">
               <span className="text-xs font-semibold text-[#5E687A]">Full Name</span>
               <input

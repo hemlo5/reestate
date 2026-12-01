@@ -69,6 +69,7 @@ export interface LeadQueryFilters {
 export interface DbAdapter {
   // Users & Sessions
   getUserById(id: string): Promise<StoredUser | null>;
+  getUserByUsername(username: string): Promise<StoredUser | null>;
   getUserByEmail(email: string): Promise<StoredUser | null>;
   listDemoUsers(): Promise<User[]>;
   listPublicBrokers(): Promise<User[]>;

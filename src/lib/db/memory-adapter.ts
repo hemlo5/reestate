@@ -21,6 +21,7 @@ import {
 } from '@/lib/matching';
 import { hashPassword } from '@/lib/auth/password';
 import { sanitizeUser } from '@/lib/auth/session';
+import { uniqueUsernameFromEmail } from '@/lib/auth/username';
 import type {
   CreateMessageInput,
   CreatePropertyInput,
@@ -68,6 +69,15 @@ export class MemoryDbAdapter implements DbAdapter {
         const demoHash = await hashPassword('housed123');
         const seed = createSeedPayload(demoHash);
         this.users = seed.users.map((u) => structuredClone(u));
+        const usedUsernames = new Set<string>();
+        for (const account of this.users) {
+          const username = await uniqueUsernameFromEmail(
+            account.username ? `${account.username}@username.invalid` : account.email,
+            async (value) => Promise.resolve(usedUsernames.has(value.toLowerCase()))
+          );
+          account.username = username;
+          usedUsernames.add(username.toLowerCase());
+        }
         this.properties = seed.properties.map((p) => structuredClone(p));
         this.requirements = seed.requirements.map((r) => structuredClone(r));
         this.proposals = seed.proposals.map((pr) => structuredClone(pr));
@@ -99,6 +109,12 @@ export class MemoryDbAdapter implements DbAdapter {
     return found ? structuredClone(found) : null;
   }
 
+  async getUserByUsername(username: string): Promise<StoredUser | null> {
+    await this.ensureReady();
+    const found = this.users.find((u) => u.username?.toLowerCase() === username.trim().toLowerCase());
+    return found ? structuredClone(found) : null;
+  }
+
   async listDemoUsers(): Promise<User[]> {
     await this.ensureReady();
     return this.users
@@ -126,10 +142,12 @@ export class MemoryDbAdapter implements DbAdapter {
 
     const id = makeId(input.role);
     const now = new Date().toISOString();
+    const username = await uniqueUsernameFromEmail(normalized, async (candidate) => Boolean(await this.getUserByUsername(candidate)));
     const newUser: StoredUser = {
       id,
       name: input.name.trim(),
       email: normalized,
+      username,
       phone: input.phone.trim(),
       role: input.role,
       city: input.city?.trim() || 'Bengaluru',
@@ -215,6 +233,11 @@ export class MemoryDbAdapter implements DbAdapter {
     const user = this.users.find((u) => u.id === userId);
     if (!user) return null;
 
+    if (updates.username !== undefined) {
+      const duplicate = this.users.find((candidate) => candidate.id !== userId && candidate.username?.toLowerCase() === updates.username?.toLowerCase());
+      if (duplicate) throw new AppError('That username is already taken.', 409, 'USERNAME_TAKEN');
+      user.username = updates.username.toLowerCase();
+    }
     if (updates.name !== undefined) user.name = updates.name.trim();
     if (updates.phone !== undefined) user.phone = updates.phone.trim();
     if (updates.city !== undefined) user.city = updates.city.trim();

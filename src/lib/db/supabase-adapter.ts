@@ -26,6 +26,7 @@ import {
 import { inferReraAuthority } from '@/lib/rera';
 import { hashPassword } from '@/lib/auth/password';
 import { sanitizeUser } from '@/lib/auth/session';
+import { uniqueUsernameFromEmail } from '@/lib/auth/username';
 import type {
   CreateMessageInput,
   CreatePropertyInput,
@@ -99,14 +100,18 @@ export class SupabaseDbAdapter implements DbAdapter {
     const seed = createSeedPayload(demoHash);
 
     await this.withTransaction(async (client) => {
+      const seedUsernames = new Set<string>();
       for (const u of seed.users) {
+        const username = await uniqueUsernameFromEmail(u.email, async (candidate) => Promise.resolve(seedUsernames.has(candidate.toLowerCase())));
+        seedUsernames.add(username.toLowerCase());
         await client.query(
-          `INSERT INTO public.users (id, name, email, phone, role, city, avatar_url, auth_method, password_hash, is_demo)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (id) DO NOTHING`,
+          `INSERT INTO public.users (id, name, email, username, phone, role, city, avatar_url, auth_method, password_hash, is_demo)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING`,
           [
             u.id,
             u.name,
             u.email,
+            username,
             u.phone,
             u.role,
             u.city,
@@ -365,6 +370,7 @@ export class SupabaseDbAdapter implements DbAdapter {
       id: row.id as string,
       name: row.name as string,
       email: row.email as string,
+      username: (row.username as string | null) || (row.email as string).split('@')[0].toLowerCase(),
       phone: (row.phone as string) || '',
       role: row.role as UserRole,
       city: (row.city as string) || 'Bengaluru',
@@ -562,6 +568,17 @@ export class SupabaseDbAdapter implements DbAdapter {
     return this.mapUser(u, bp);
   }
 
+  async getUserByUsername(username: string): Promise<StoredUser | null> {
+    await this.ensureReady();
+    const res = await this.pool.query('SELECT * FROM public.users WHERE lower(username) = lower($1)', [username.trim()]);
+    if (!res.rows[0]) return null;
+    const row = res.rows[0];
+    const bp = row.role === 'broker'
+      ? (await this.pool.query('SELECT * FROM public.broker_profiles WHERE user_id = $1', [row.id])).rows[0]
+      : undefined;
+    return this.mapUser(row, bp);
+  }
+
   async listDemoUsers(): Promise<User[]> {
     await this.ensureReady();
     const res = await this.pool.query(
@@ -601,15 +618,17 @@ export class SupabaseDbAdapter implements DbAdapter {
     }
     const id = makeId(input.role);
     const now = new Date().toISOString();
+    const username = await uniqueUsernameFromEmail(input.email, async (candidate) => Boolean(await this.getUserByUsername(candidate)));
 
     await this.withTransaction(async (client) => {
       await client.query(
-        `INSERT INTO public.users (id, name, email, phone, role, city, avatar_url, auth_method, password_hash, is_demo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false)`,
+        `INSERT INTO public.users (id, name, email, username, phone, role, city, avatar_url, auth_method, password_hash, is_demo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,false)`,
         [
           id,
           input.name.trim(),
           input.email.trim().toLowerCase(),
+          username,
           input.phone.trim(),
           input.role,
           input.city?.trim() || 'Bengaluru',
@@ -705,14 +724,15 @@ export class SupabaseDbAdapter implements DbAdapter {
     if (!existing) return null;
 
     const nextName = updates.name?.trim() || existing.name;
+    const nextUsername = updates.username?.trim().toLowerCase() || existing.username || existing.email.split('@')[0].toLowerCase();
     const nextPhone = updates.phone?.trim() || existing.phone;
     const nextCity = updates.city?.trim() || existing.city;
     const nextAvatar = updates.avatarUrl ?? updates.brokerProfile?.avatarUrl ?? existing.avatarUrl ?? null;
 
     await this.withTransaction(async (client) => {
       await client.query(
-        'UPDATE public.users SET name = $1, phone = $2, city = $3, avatar_url = $4 WHERE id = $5',
-        [nextName, nextPhone, nextCity, nextAvatar, userId]
+        'UPDATE public.users SET name = $1, username = $2, phone = $3, city = $4, avatar_url = $5 WHERE id = $6',
+        [nextName, nextUsername, nextPhone, nextCity, nextAvatar, userId]
       );
 
       if (existing.role === 'broker' && updates.brokerProfile) {

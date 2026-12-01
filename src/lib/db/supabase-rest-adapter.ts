@@ -22,6 +22,7 @@ import {
 } from '@/lib/matching';
 import { hashPassword } from '@/lib/auth/password';
 import { sanitizeUser } from '@/lib/auth/session';
+import { uniqueUsernameFromEmail } from '@/lib/auth/username';
 import type {
   CreateMessageInput,
   CreatePropertyInput,
@@ -116,18 +117,25 @@ export class SupabaseRestDbAdapter implements DbAdapter {
     const demoHash = await hashPassword('housed123');
     const seed = createSeedPayload(demoHash);
 
-    const userRows = seed.users.map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      phone: u.phone,
-      role: u.role,
-      city: u.city,
-      avatar_url: u.avatarUrl ?? null,
-      auth_method: u.authMethod ?? 'password',
-      password_hash: u.passwordHash ?? null,
-      is_demo: Boolean(u.isDemo),
-    }));
+    const seedUsernames = new Set<string>();
+    const userRows = [];
+    for (const u of seed.users) {
+      const username = await uniqueUsernameFromEmail(u.email, async (candidate) => Promise.resolve(seedUsernames.has(candidate.toLowerCase())));
+      seedUsernames.add(username.toLowerCase());
+      userRows.push({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        username,
+        phone: u.phone,
+        role: u.role,
+        city: u.city,
+        avatar_url: u.avatarUrl ?? null,
+        auth_method: u.authMethod ?? 'password',
+        password_hash: u.passwordHash ?? null,
+        is_demo: Boolean(u.isDemo),
+      });
+    }
 
     const { error: uErr } = await this.sb
       .from('users')
@@ -431,6 +439,16 @@ export class SupabaseRestDbAdapter implements DbAdapter {
     );
   }
 
+  async getUserByUsername(username: string): Promise<StoredUser | null> {
+    await this.ensureReady();
+    const { data, error } = await this.sb.from('users').select('*').eq('username', username.trim().toLowerCase()).maybeSingle();
+    if (error || !data) return null;
+    const bp = data.role === 'broker'
+      ? (await this.sb.from('broker_profiles').select('*').eq('user_id', data.id).maybeSingle()).data ?? undefined
+      : undefined;
+    return mapSupabaseUser(data as Record<string, unknown>, bp as Record<string, unknown> | undefined);
+  }
+
   async listDemoUsers(): Promise<User[]> {
     await this.ensureReady();
     const { data, error } = await this.sb
@@ -475,11 +493,13 @@ export class SupabaseRestDbAdapter implements DbAdapter {
 
     const id = makeId(input.role);
     const now = new Date().toISOString();
+    const username = await uniqueUsernameFromEmail(input.email, async (candidate) => Boolean(await this.getUserByUsername(candidate)));
 
     const { error: uErr } = await this.sb.from('users').insert({
       id,
       name: input.name.trim(),
       email: input.email.trim().toLowerCase(),
+      username,
       phone: input.phone.trim(),
       role: input.role,
       city: input.city?.trim() || 'Bengaluru',
@@ -590,6 +610,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
     if (!existing) return null;
 
     const nextName = updates.name?.trim() || existing.name;
+    const nextUsername = updates.username?.trim().toLowerCase() || existing.username || existing.email.split('@')[0].toLowerCase();
     const nextPhone = updates.phone?.trim() || existing.phone;
     const nextCity = updates.city?.trim() || existing.city;
     const nextAvatar =
@@ -598,15 +619,22 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       existing.avatarUrl ??
       null;
 
-    await this.sb
+    const { error: userUpdateError } = await this.sb
       .from('users')
       .update({
         name: nextName,
+        username: nextUsername,
         phone: nextPhone,
         city: nextCity,
         avatar_url: nextAvatar,
       })
       .eq('id', userId);
+    if (userUpdateError) {
+      if (userUpdateError.code === '23505' || userUpdateError.code === '409') {
+        throw new AppError('That username is already taken.', 409, 'USERNAME_TAKEN');
+      }
+      throw new AppError(userUpdateError.message, 500, 'INTERNAL_ERROR');
+    }
 
     if (existing.role === 'broker' && updates.brokerProfile) {
       const prevBp = existing.brokerProfile;
