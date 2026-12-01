@@ -26,6 +26,7 @@ export function PropertyCard({
   footerSlot,
 }: PropertyCardProps) {
   const detailsHref = `/properties/${property.id}`;
+  const isPlot = property.listingCategory === 'Plot';
 
   return (
     <article
@@ -122,11 +123,11 @@ export function PropertyCard({
 
         {/* Clean unboxed metadata row */}
         <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5E687A] tabular-nums">
-          <span className="font-medium text-[#0B1324]">{property.bedrooms} BHK</span>
+          {!isPlot && <span className="font-medium text-[#0B1324]">{property.bedrooms} BHK</span>}
           <span aria-hidden="true">·</span>
-          <span>{property.propertyType}</span>
+          <span>{property.listingCategory || property.propertyType}</span>
           <span aria-hidden="true">·</span>
-          <span>{property.furnishing}</span>
+          {!isPlot && <span>{property.furnishing}</span>}
           <span aria-hidden="true">·</span>
           <span>{property.areaSqFt.toLocaleString('en-IN')} sq.ft</span>
         </div>

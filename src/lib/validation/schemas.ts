@@ -141,6 +141,7 @@ export const createPropertySchema = z.object({
       'Commercial Space',
       'Office Space',
       'Shop',
+      'Plot',
       'Other',
     ])
     .optional(),
@@ -158,8 +159,8 @@ export const createPropertySchema = z.object({
   depositOrMaintenance: z.string().trim().max(220).optional(),
   brokerageFee: z.string().trim().max(140).default('Standard Brokerage'),
   propertyType: z.enum(['Flat', 'House', 'Room']),
-  bedrooms: z.coerce.number().int().min(1).max(15),
-  bathrooms: z.coerce.number().int().min(1).max(15),
+  bedrooms: z.coerce.number().int().min(0).max(15),
+  bathrooms: z.coerce.number().int().min(0).max(15),
   areaSqFt: z.coerce.number().int().positive().max(100_000),
   carpetAreaSqFt: z.coerce.number().int().positive().max(100_000).optional(),
   builtUpAreaSqFt: z.coerce.number().int().positive().max(100_000).optional(),

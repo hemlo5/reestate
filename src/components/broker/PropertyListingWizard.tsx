@@ -120,6 +120,7 @@ export function PropertyListingWizard({
     listingCategory === 'Commercial Space' ||
     listingCategory === 'Office Space' ||
     listingCategory === 'Shop';
+  const isPlot = listingCategory === 'Plot';
   const [bedrooms, setBedrooms] = useState<number>(editingProperty?.bedrooms ?? 2);
   const [bathrooms, setBathrooms] = useState<number>(editingProperty?.bathrooms ?? 2);
   const [carpetAreaSqFt, setCarpetAreaSqFt] = useState<number>(
@@ -145,6 +146,10 @@ export function PropertyListingWizard({
   const [availableFrom, setAvailableFrom] = useState(
     editingProperty?.availableFrom || 'Immediate'
   );
+  const [plotDimensions, setPlotDimensions] = useState('');
+  const [plotUse, setPlotUse] = useState('Residential');
+  const [plotFacing, setPlotFacing] = useState('');
+  const [plotRoadWidth, setPlotRoadWidth] = useState('');
 
   // Step 5 — Pricing
   const intent = mapTransactionToIntent(transactionType);
@@ -332,6 +337,18 @@ export function PropertyListingWizard({
           ? `₹${maintenanceCharges.toLocaleString('en-IN')}/mo maint.`
           : undefined;
 
+      const plotDetails = isPlot
+        ? [
+            `Land use: ${plotUse}`,
+            plotDimensions.trim() ? `Dimensions: ${plotDimensions.trim()}` : '',
+            plotFacing ? `${plotFacing}-facing` : '',
+            plotRoadWidth.trim() ? `${plotRoadWidth.trim()} ft road access` : '',
+          ].filter(Boolean).join(' · ')
+        : '';
+      const combinedAdditionalInfo = [additionalInfo.trim(), plotDetails]
+        .filter(Boolean)
+        .join('\n');
+
       const payload: CreatePropertyInput = {
         title: title.trim(),
         intent,
@@ -351,27 +368,29 @@ export function PropertyListingWizard({
         depositOrMaintenance: depositSummary,
         brokerageFee: formattedBrokerageFee,
         propertyType: mapDetailedCategoryToBase(listingCategory),
-        bedrooms: isCommercial ? 1 : bedrooms,
-        bathrooms,
+        bedrooms: isPlot ? 0 : isCommercial ? 1 : bedrooms,
+        bathrooms: isPlot ? 0 : bathrooms,
         areaSqFt: effectiveArea,
-        carpetAreaSqFt,
+        carpetAreaSqFt: isPlot ? undefined : carpetAreaSqFt,
         builtUpAreaSqFt: effectiveArea,
         floorInfo:
-          totalFloors > 0
+          isPlot
+            ? 'Land'
+            : totalFloors > 0
             ? `${floorNumber === 0 ? 'Ground' : `${floorNumber}`} of ${totalFloors} floors`
             : 'Ground Floor',
-        floorNumber,
-        totalFloors,
-        furnishing,
-        parking,
-        balconies: isCommercial ? 0 : balconies,
-        propertyAge,
+        floorNumber: isPlot ? undefined : floorNumber,
+        totalFloors: isPlot ? undefined : totalFloors,
+        furnishing: isPlot ? 'Unfurnished' : furnishing,
+        parking: isPlot ? undefined : parking,
+        balconies: isCommercial || isPlot ? 0 : balconies,
+        propertyAge: isPlot ? undefined : propertyAge,
         availableFrom: availableFrom.trim() || 'Immediate',
         amenities,
         description:
           description.trim() ||
           `${listingCategory} in ${locality} (${effectiveArea} sq.ft).`,
-        additionalInfo: additionalInfo.trim() || undefined,
+        additionalInfo: combinedAdditionalInfo || undefined,
         sellingPoints: sellingPoints.length ? sellingPoints : undefined,
         videoTourUrl: videoTourUrl.trim() || undefined,
         images: images.length ? images : [PROPERTY_IMAGES.living],
@@ -736,7 +755,32 @@ export function PropertyListingWizard({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                {!isCommercial && (
+                {isPlot && (
+                  <>
+                    <div>
+                      <label htmlFor="plot-use" className="block text-xs font-semibold text-[#5E687A] mb-1.5">Land Use</label>
+                      <select id="plot-use" value={plotUse} onChange={(e) => setPlotUse(e.target.value)} className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]">
+                        {['Residential', 'Commercial', 'Industrial', 'Agricultural', 'Mixed Use'].map((use) => <option key={use}>{use}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="plot-dimensions" className="block text-xs font-semibold text-[#5E687A] mb-1.5">Plot Dimensions</label>
+                      <input id="plot-dimensions" value={plotDimensions} onChange={(e) => setPlotDimensions(e.target.value)} placeholder="E.g. 30 × 40 ft" className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]" />
+                    </div>
+                    <div>
+                      <label htmlFor="plot-facing" className="block text-xs font-semibold text-[#5E687A] mb-1.5">Facing</label>
+                      <select id="plot-facing" value={plotFacing} onChange={(e) => setPlotFacing(e.target.value)} className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]">
+                        <option value="">Select direction</option>
+                        {['North', 'South', 'East', 'West', 'North-East', 'North-West', 'South-East', 'South-West'].map((direction) => <option key={direction}>{direction}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="plot-road-width" className="block text-xs font-semibold text-[#5E687A] mb-1.5">Road Width (ft)</label>
+                      <input id="plot-road-width" type="number" min={0} value={plotRoadWidth} onChange={(e) => setPlotRoadWidth(e.target.value)} placeholder="E.g. 30" className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]" />
+                    </div>
+                  </>
+                )}
+                {!isCommercial && !isPlot && (
                   <div>
                     <label
                       htmlFor="spec-bhk"
@@ -759,7 +803,7 @@ export function PropertyListingWizard({
                   </div>
                 )}
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-bath"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -778,9 +822,9 @@ export function PropertyListingWizard({
                       </option>
                     ))}
                   </select>
-                </div>
+                </div>}
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-furnishing"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -797,9 +841,9 @@ export function PropertyListingWizard({
                     <option value="Semi-furnished">Semi-furnished</option>
                     <option value="Unfurnished">Unfurnished</option>
                   </select>
-                </div>
+                </div>}
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-carpet"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -814,14 +858,14 @@ export function PropertyListingWizard({
                     onChange={(e) => setCarpetAreaSqFt(Number(e.target.value))}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324] tabular-nums"
                   />
-                </div>
+                </div>}
 
                 <div>
                   <label
                     htmlFor="spec-builtup"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
                   >
-                    Built-up Area (sq.ft) *
+                    {isPlot ? 'Plot Area (sq.ft) *' : 'Built-up Area (sq.ft) *'}
                   </label>
                   <input
                     id="spec-builtup"
@@ -833,7 +877,7 @@ export function PropertyListingWizard({
                   />
                 </div>
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-floor"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -848,9 +892,9 @@ export function PropertyListingWizard({
                     onChange={(e) => setFloorNumber(Number(e.target.value))}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324] tabular-nums"
                   />
-                </div>
+                </div>}
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-total-floors"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -865,9 +909,9 @@ export function PropertyListingWizard({
                     onChange={(e) => setTotalFloors(Number(e.target.value))}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324] tabular-nums"
                   />
-                </div>
+                </div>}
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-parking"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -886,9 +930,9 @@ export function PropertyListingWizard({
                     <option value="Two-Wheeler Only">Two-Wheeler Only</option>
                     <option value="No Parking">No Parking</option>
                   </select>
-                </div>
+                </div>}
 
-                {!isCommercial && (
+                {!isCommercial && !isPlot && (
                   <div>
                     <label
                       htmlFor="spec-balconies"
@@ -911,7 +955,7 @@ export function PropertyListingWizard({
                   </div>
                 )}
 
-                <div>
+                {!isPlot && <div>
                   <label
                     htmlFor="spec-age"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
@@ -930,7 +974,7 @@ export function PropertyListingWizard({
                     <option value="5–10 years">5–10 years</option>
                     <option value="10+ years">10+ years</option>
                   </select>
-                </div>
+                </div>}
 
                 <div>
                   <label
@@ -1516,7 +1560,7 @@ export function PropertyListingWizard({
                     <p className="text-[#5E687A] tabular-nums">
                       Size: <strong className="text-[#0B1324]">{builtUpAreaSqFt} sq.ft</strong>
                     </p>
-                    {!isCommercial && (
+                    {!isCommercial && !isPlot && (
                       <p className="text-[#5E687A] tabular-nums">
                         Config: <strong className="text-[#0B1324]">{bedrooms} BHK · {bathrooms} Bath</strong>
                       </p>

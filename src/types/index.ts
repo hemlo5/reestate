@@ -12,6 +12,7 @@ export type DetailedPropertyCategory =
   | 'Commercial Space'
   | 'Office Space'
   | 'Shop'
+  | 'Plot'
   | 'Other';
 
 export type TransactionType =
