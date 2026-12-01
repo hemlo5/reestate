@@ -15,11 +15,19 @@ export function GoogleSignInButton({ role = 'seeker', next }: { role?: UserRole;
       const callback = new URL('/auth/callback', callbackOrigin);
       callback.searchParams.set('role', role);
       if (next?.startsWith('/') && !next.startsWith('//')) callback.searchParams.set('next', next);
+      window.sessionStorage.setItem('hemlo:google-role', role);
+      if (next?.startsWith('/') && !next.startsWith('//')) {
+        window.sessionStorage.setItem('hemlo:google-next', next);
+      } else {
+        window.sessionStorage.removeItem('hemlo:google-next');
+      }
       const { error: authError } = await getSupabaseBrowserClient().auth.signInWithOAuth({
         provider: 'google', options: { redirectTo: callback.toString(), queryParams: { access_type: 'offline', prompt: 'select_account' } },
       });
       if (authError) throw authError;
     } catch (err) {
+      window.sessionStorage.removeItem('hemlo:google-role');
+      window.sessionStorage.removeItem('hemlo:google-next');
       setError(err instanceof Error ? err.message : 'Could not start Google sign-in.');
       setBusy(false);
     }

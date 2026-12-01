@@ -29,6 +29,28 @@ interface SessionContextValue {
 }
 
 const SessionContext = createContext<SessionContextValue | null>(null);
+let oauthHashRecoveryStarted = false;
+
+function OAuthHashRecovery() {
+  useEffect(() => {
+    if (oauthHashRecoveryStarted || window.location.pathname === '/auth/callback') return;
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    if (!hashParams.has('access_token') || !hashParams.has('refresh_token')) return;
+
+    oauthHashRecoveryStarted = true;
+    const callback = new URL('/auth/callback', window.location.origin);
+    const role = window.sessionStorage.getItem('hemlo:google-role');
+    const next = window.sessionStorage.getItem('hemlo:google-next');
+    callback.searchParams.set('role', role === 'broker' ? 'broker' : 'seeker');
+    if (next?.startsWith('/') && !next.startsWith('//')) {
+      callback.searchParams.set('next', next);
+    }
+    callback.hash = window.location.hash.slice(1);
+    window.location.replace(callback.toString());
+  }, []);
+
+  return null;
+}
 
 interface AppProvidersProps {
   initialUser: User | null;
@@ -185,6 +207,7 @@ export function AppProviders(props: AppProvidersProps) {
 
   return (
     <QueryClientProvider client={queryClient}>
+      <OAuthHashRecovery />
       <SessionProviderInner {...props} />
     </QueryClientProvider>
   );

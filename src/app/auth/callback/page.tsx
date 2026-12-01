@@ -23,6 +23,8 @@ export default function AuthCallbackPage() {
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || 'Unable to finish sign-in.');
+        window.sessionStorage.removeItem('hemlo:google-role');
+        window.sessionStorage.removeItem('hemlo:google-next');
         const next = params.get('next');
         const fallback = result.user.role === 'broker' ? '/broker/dashboard' : '/';
         const destination = next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
