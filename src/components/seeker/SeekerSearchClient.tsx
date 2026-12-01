@@ -546,6 +546,7 @@ export function SeekerSearchClient({
       </section>
 
       {/* Broker Entry Point */}
+      {!user?.brokerProfile && (
       <section
         aria-label="Broker onboarding entry point"
         className="mt-12 bg-[#F7F8FA] rounded-3xl border border-[#E6E9EF] p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6"
@@ -580,6 +581,7 @@ export function SeekerSearchClient({
           </Link>
         </div>
       </section>
+      )}
 
       <FirstTimeDemoModal
         open={demoOpen}
