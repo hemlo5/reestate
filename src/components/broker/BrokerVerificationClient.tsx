@@ -13,7 +13,7 @@ export function BrokerVerificationClient() {
   const router = useRouter();
   const { user, refreshSession } = useSession();
   const [reraId, setReraId] = useState(user?.brokerProfile?.reraId || '');
-  const [authority, setAuthority] = useState(user?.brokerProfile?.verificationDocs?.reraAuthority || '');
+  const authority = 'Karnataka RERA';
   const [govtIdType, setGovtIdType] = useState(user?.brokerProfile?.verificationDocs?.govtIdType || 'PAN Card');
   const [govtIdNumber, setGovtIdNumber] = useState(user?.brokerProfile?.verificationDocs?.govtIdNumber || '');
   const [fileName, setFileName] = useState(user?.brokerProfile?.verificationDocs?.govtIdFileName || '');
@@ -44,8 +44,8 @@ export function BrokerVerificationClient() {
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault(); setError('');
-    if (reraId.trim().length < 3 || authority.trim().length < 2 || !govtIdNumber.trim()) {
-      setError('Enter your state RERA authority, registration number, and government ID number.'); return;
+    if (reraId.trim().length < 3 || !govtIdNumber.trim()) {
+      setError('Enter your Karnataka RERA registration number and government ID number.'); return;
     }
     setSaving(true);
     try {
@@ -69,11 +69,11 @@ export function BrokerVerificationClient() {
     <section className="rounded-3xl border border-[#E6E9EF] bg-white p-6 shadow-sm sm:p-8">
       <p className="text-xs font-semibold uppercase tracking-wide text-[#1A56FF]">Broker verification</p>
       <h1 className="mt-2 text-2xl font-bold text-[#0B1324]">Verify your broker profile</h1>
-      <p className="mt-2 text-sm text-[#5E687A]">Submit your applicable state RERA registration and identity details for Hemlo review. A Verified badge appears only after review is approved.</p>
+      <p className="mt-2 text-sm text-[#5E687A]">Submit your Karnataka RERA registration and identity details for Hemlo review. A Verified badge appears only after review is approved.</p>
       <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-800">Current status: {getBrokerVerificationLabel(user)}</p>
       {verified ? <p className="mt-5 text-sm text-emerald-700">Your broker profile is verified.</p> : <form onSubmit={submit} className="mt-6 space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="space-y-1.5 text-xs font-semibold text-[#5E687A]">State RERA authority *<input required value={authority} onChange={e => setAuthority(e.target.value)} placeholder="Karnataka RERA, MahaRERA, K-RERA" className="w-full min-h-[44px] rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3 text-sm text-[#0B1324]" /></label>
+          <p className="rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3 py-3 text-sm text-[#0B1324]">RERA authority: {authority}</p>
           <label className="space-y-1.5 text-xs font-semibold text-[#5E687A]">Registration number *<input required value={reraId} onChange={e => setReraId(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3 text-sm text-[#0B1324]" /></label>
           <label className="space-y-1.5 text-xs font-semibold text-[#5E687A]">Government ID type<select value={govtIdType} onChange={e => setGovtIdType(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3 text-sm text-[#0B1324]"><option>PAN Card</option><option>Aadhaar Card</option><option>Passport</option><option>Driving Licence</option></select></label>
           <label className="space-y-1.5 text-xs font-semibold text-[#5E687A]">Government ID number *<input required value={govtIdNumber} onChange={e => setGovtIdNumber(e.target.value)} className="w-full min-h-[44px] rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3 text-sm text-[#0B1324]" /></label>

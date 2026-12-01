@@ -24,7 +24,7 @@ export const switchDemoSchema = z.object({
 
 export const brokerVerificationDocsSchema = z
   .object({
-    reraAuthority: z.string().trim().min(2).max(100).optional(),
+    reraAuthority: z.literal('Karnataka RERA').optional(),
     govtIdType: z.string().trim().max(80).optional(),
     govtIdNumber: z.string().trim().max(80).optional(),
     govtIdFileName: z.string().trim().max(200).optional(),
@@ -75,14 +75,14 @@ export const registerSchema = z.object({
   email: z.string().trim().email('Valid email is required'),
   phone: z.string().trim().min(6, 'Phone number is required').max(30),
   role: z.enum(['seeker', 'broker']),
-  city: z.string().trim().min(2).max(80).optional().default('Bengaluru'),
+  city: z.literal('Bengaluru').optional().default('Bengaluru'),
   avatarUrl: safeImagePathOrUrl.optional(),
   authMethod: z.enum(['password', 'otp']).optional().default('password'),
   password: z.string().min(6, 'Password must be at least 6 characters').max(128).optional(),
   brokerProfile: brokerProfileInputSchema.optional(),
 }).superRefine((input, ctx) => {
   if (input.role === 'broker' && !input.brokerProfile) {
-    ctx.addIssue({ code: 'custom', path: ['brokerProfile'], message: 'Broker profile and state RERA registration are required.' });
+    ctx.addIssue({ code: 'custom', path: ['brokerProfile'], message: 'Broker profile and Karnataka RERA registration are required.' });
   }
 });
 
@@ -90,7 +90,7 @@ export const updateProfileSchema = z.object({
   username: z.string().trim().min(1).max(30).regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/, 'Use letters, numbers, dots, underscores, or hyphens for your username.').transform((value) => value.toLowerCase()).optional(),
   name: z.string().trim().min(2).max(120).optional(),
   phone: z.string().trim().min(6).max(30).optional(),
-  city: z.string().trim().min(2).max(80).optional(),
+  city: z.literal('Bengaluru').optional(),
   avatarUrl: safeImagePathOrUrl.optional(),
   brokerProfile: brokerProfileInputSchema.optional(),
 });
@@ -147,7 +147,7 @@ export const createPropertySchema = z.object({
     ])
     .optional(),
   locality: z.string().trim().min(2).max(80),
-  city: z.string().trim().min(2).max(80).optional().default('Bengaluru'),
+  city: z.literal('Bengaluru').optional().default('Bengaluru'),
   pincode: z.string().trim().max(16).optional(),
   landmark: z.string().trim().max(160).optional(),
   address: z.string().trim().min(3).max(300),

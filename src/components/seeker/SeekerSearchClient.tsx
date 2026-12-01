@@ -220,7 +220,7 @@ export function SeekerSearchClient({
                 }
                 className="w-full min-h-[44px] sm:min-h-[48px] pl-10 pr-4 bg-[#F7F8FA] border border-[#E6E9EF] rounded-xl text-sm font-medium text-[#0B1324] focus:outline-none focus:border-[#1A56FF] focus:bg-white transition-colors"
               >
-                <option value="All">All Bengaluru & Mumbai Localities</option>
+                <option value="All">All Bengaluru Localities</option>
                 {LOCALITIES.map((loc) => (
                   <option key={loc} value={loc}>
                     {loc}

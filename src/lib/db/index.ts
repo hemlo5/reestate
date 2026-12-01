@@ -6,7 +6,7 @@ import type { DbAdapter } from './types';
 import type { SupabaseRestDbAdapter } from './supabase-rest-adapter';
 
 export interface DbBackendInfo {
-  backend: 'supabase-postgres' | 'supabase-rest' | 'sqlite-awaiting-schema' | 'sqlite';
+  backend: 'supabase-postgres' | 'supabase-rest' | 'sqlite-awaiting-schema' | 'sqlite' | 'unconfigured';
   supabaseConfigured: boolean;
   supabaseProjectId: string | null;
   supabaseSchemaReady: boolean;
@@ -188,12 +188,20 @@ async function createLocalFallbackAdapter(): Promise<DbAdapter> {
   }
 }
 
+function isSupabaseConnectionString(value: string): boolean {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    return hostname.endsWith('.supabase.co') || hostname.endsWith('.pooler.supabase.com');
+  } catch {
+    return false;
+  }
+}
+
 class DelegatingSupabaseRestAdapter extends BaseDelegatingAdapter {
   readonly adapterKind = 'delegating-supabase-rest' as const;
   private readonly url: string;
   private readonly serviceKey: string;
   private restPromise: Promise<SupabaseRestDbAdapter> | null = null;
-  private fallbackPromise: Promise<DbAdapter> | null = null;
   private schemaReady: boolean | null = null;
   private lastProbeAt = 0;
 
@@ -215,38 +223,26 @@ class DelegatingSupabaseRestAdapter extends BaseDelegatingAdapter {
     return this.restPromise;
   }
 
-  private async getFallback(): Promise<DbAdapter> {
-    if (!this.fallbackPromise) {
-      this.fallbackPromise = createLocalFallbackAdapter().catch((err) => {
-        this.fallbackPromise = null;
-        throw err;
-      });
-    }
-    return this.fallbackPromise;
-  }
-
   override async resolve(): Promise<DbAdapter> {
     if (this.schemaReady === true) {
-      try {
-        return await this.getRest();
-      } catch {
-        this.schemaReady = false;
-        return this.getFallback();
-      }
+      return this.getRest();
     }
     const now = Date.now();
     if (this.schemaReady === false && now - this.lastProbeAt < 10_000) {
-      return this.getFallback();
+      throw new Error('Supabase is configured, but its schema is not available. Check the Supabase URL, service role key, and applied migrations.');
     }
     this.lastProbeAt = now;
     try {
       const rest = await this.getRest();
       const ok = await rest.probeSchema();
       this.schemaReady = ok;
-      return ok ? rest : this.getFallback();
-    } catch {
+      if (!ok) {
+        throw new Error('Supabase users table is missing. Apply the database migrations before serving the app.');
+      }
+      return rest;
+    } catch (err) {
       this.schemaReady = false;
-      return this.getFallback();
+      throw err;
     }
   }
 
@@ -264,16 +260,23 @@ export function getDb(): DbAdapter {
     const dbUrl = process.env.DATABASE_URL?.trim();
     const sbConfig = getValidatedSupabaseConfig();
 
-    if (dbUrl) {
-      globalThis.__housedDbInstance = new LazyDbAdapter(async () => {
-        const { SupabaseDbAdapter } = await import('./supabase-adapter');
-        return new SupabaseDbAdapter(dbUrl);
-      });
-    } else if (sbConfig) {
+    if (sbConfig) {
       globalThis.__housedDbInstance = new DelegatingSupabaseRestAdapter(
         sbConfig.url,
         sbConfig.serviceKey
       );
+    } else if (
+      dbUrl &&
+      (process.env.NODE_ENV !== 'production' || isSupabaseConnectionString(dbUrl))
+    ) {
+      globalThis.__housedDbInstance = new LazyDbAdapter(async () => {
+        const { SupabaseDbAdapter } = await import('./supabase-adapter');
+        return new SupabaseDbAdapter(dbUrl);
+      });
+    } else if (process.env.NODE_ENV === 'production') {
+      globalThis.__housedDbInstance = new LazyDbAdapter(async () => {
+        throw new Error('No production database is configured. Set the Supabase URL and service role key.');
+      });
     } else {
       globalThis.__housedDbInstance = new LazyDbAdapter(createLocalFallbackAdapter);
     }
@@ -287,7 +290,11 @@ export async function getDbBackendInfo(): Promise<DbBackendInfo> {
   const supabaseStorageReady = Boolean(sbConfig);
   const supabaseProjectId = sbConfig?.projectId ?? null;
 
-  if (dbUrl) {
+  if (
+    !sbConfig &&
+    dbUrl &&
+    (process.env.NODE_ENV !== 'production' || isSupabaseConnectionString(dbUrl))
+  ) {
     return {
       backend: 'supabase-postgres',
       supabaseConfigured: true,
@@ -315,7 +322,7 @@ export async function getDbBackendInfo(): Promise<DbBackendInfo> {
   }
 
   return {
-    backend: 'sqlite',
+    backend: process.env.NODE_ENV === 'production' ? 'unconfigured' : 'sqlite',
     supabaseConfigured: false,
     supabaseProjectId,
     supabaseSchemaReady: false,

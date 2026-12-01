@@ -100,7 +100,6 @@ export function BrokerOnboardingWizard({
   const [fullName, setFullName] = useState(account?.name || '');
   const [mobile, setMobile] = useState(account?.phone || '');
   const [email, setEmail] = useState(account?.email || '');
-  const [city, setCity] = useState(account?.city || 'Bengaluru');
   const [avatarUrl, setAvatarUrl] = useState(
     bp?.avatarUrl || account?.avatarUrl || ''
   );
@@ -152,9 +151,7 @@ export function BrokerOnboardingWizard({
     bp?.verificationDocs?.agencyRegFileName || ''
   );
   const [reraId, setReraId] = useState(bp?.reraId || '');
-  const [reraAuthority, setReraAuthority] = useState(
-    bp?.verificationDocs?.reraAuthority || ''
-  );
+  const reraAuthority = 'Karnataka RERA';
   const [reraCertificateName, setReraCertificateName] = useState(
     bp?.verificationDocs?.reraCertificateName || ''
   );
@@ -309,7 +306,7 @@ export function BrokerOnboardingWizard({
         await onUpdateExistingBroker({
           name: fullName.trim(),
           phone: mobile.trim(),
-          city: city.trim() || 'Bengaluru',
+          city: 'Bengaluru',
           avatarUrl: avatarUrl || undefined,
           brokerProfile: profilePayload,
         });
@@ -317,7 +314,7 @@ export function BrokerOnboardingWizard({
         await onPromoteSeekerToBroker({
           name: fullName.trim(),
           phone: mobile.trim(),
-          city: city.trim() || 'Bengaluru',
+          city: 'Bengaluru',
           avatarUrl: avatarUrl || undefined,
           brokerProfile: profilePayload,
         });
@@ -326,7 +323,7 @@ export function BrokerOnboardingWizard({
           name: fullName.trim(),
           email: email.trim(),
           phone: mobile.trim(),
-          city: city.trim() || 'Bengaluru',
+          city: 'Bengaluru',
           role: 'broker',
           avatarUrl: avatarUrl || undefined,
           authMethod,
@@ -500,21 +497,6 @@ export function BrokerOnboardingWizard({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="arjun@indiranagarrealty.in"
                     className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324] disabled:opacity-70"
-                  />
-                </div>
-                <div>
-                  <label
-                    htmlFor="broker-city"
-                    className="block text-xs font-semibold text-[#5E687A] mb-1.5"
-                  >
-                    Primary City
-                  </label>
-                  <input
-                    id="broker-city"
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]"
                   />
                 </div>
               </div>
@@ -964,7 +946,7 @@ export function BrokerOnboardingWizard({
                     htmlFor="rera-number"
                     className="block text-xs font-semibold text-[#5E687A] mb-1.5"
                   >
-                    State RERA Registration No. <span className="text-red-600">*</span>
+                    Karnataka RERA Registration No. <span className="text-red-600">*</span>
                   </label>
                   <input
                     id="rera-number"
@@ -979,18 +961,10 @@ export function BrokerOnboardingWizard({
                     htmlFor="rera-authority"
                     className="mt-3 block text-xs font-semibold text-[#5E687A] mb-1.5"
                   >
-                    State RERA Authority <span className="text-red-600">*</span>
+                    RERA Authority
                   </label>
-                  <input
-                    id="rera-authority"
-                    type="text"
-                    required
-                    value={reraAuthority}
-                    onChange={(e) => setReraAuthority(e.target.value)}
-                    placeholder="Karnataka RERA, MahaRERA, K-RERA..."
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]"
-                  />
-                  <p className="mt-1.5 text-xs text-[#5E687A]">Provide the authority that issued your registration. Hemlo will review the number before marking broker verification complete.</p>
+                  <p className="min-h-[44px] rounded-xl border border-[#E6E9EF] bg-[#F7F8FA] px-3.5 py-3 text-sm text-[#0B1324]">{reraAuthority}</p>
+                  <p className="mt-1.5 text-xs text-[#5E687A]">Hemlo will review the number before marking broker verification complete.</p>
                 </div>
                 <div>
                   <label

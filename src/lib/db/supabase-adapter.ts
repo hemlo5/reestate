@@ -24,7 +24,6 @@ import {
   mapTransactionToIntent,
 } from '@/lib/matching';
 import { inferReraAuthority } from '@/lib/rera';
-import { hashPassword } from '@/lib/auth/password';
 import { sanitizeUser } from '@/lib/auth/session';
 import { uniqueUsernameFromEmail } from '@/lib/auth/username';
 import type {
@@ -41,7 +40,6 @@ import type {
   UpdateRequirementInput,
 } from '@/lib/validation/schemas';
 import { AppError } from './errors';
-import { createSeedPayload } from './seed-data';
 import type {
   DbAdapter,
   LeadQueryFilters,
@@ -70,7 +68,7 @@ export class SupabaseDbAdapter implements DbAdapter {
 
   private async ensureReady(): Promise<void> {
     if (!this.readyPromise) {
-      this.readyPromise = this.seedIfEmpty();
+      this.readyPromise = this.ensureSchemaReady();
     }
     return this.readyPromise;
   }
@@ -90,256 +88,8 @@ export class SupabaseDbAdapter implements DbAdapter {
     }
   }
 
-  private async seedIfEmpty(): Promise<void> {
-    const { rows } = await this.pool.query<{ cnt: string }>(
-      'SELECT COUNT(*)::text AS cnt FROM public.users'
-    );
-    if (Number(rows[0]?.cnt ?? 0) > 0) return;
-
-    const demoHash = await hashPassword('housed123');
-    const seed = createSeedPayload(demoHash);
-
-    await this.withTransaction(async (client) => {
-      const seedUsernames = new Set<string>();
-      for (const u of seed.users) {
-        const username = await uniqueUsernameFromEmail(u.email, async (candidate) => Promise.resolve(seedUsernames.has(candidate.toLowerCase())));
-        seedUsernames.add(username.toLowerCase());
-        await client.query(
-          `INSERT INTO public.users (id, name, email, username, phone, role, city, avatar_url, auth_method, password_hash, is_demo)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (id) DO NOTHING`,
-          [
-            u.id,
-            u.name,
-            u.email,
-            username,
-            u.phone,
-            u.role,
-            u.city,
-            u.avatarUrl ?? null,
-            u.authMethod ?? 'password',
-            u.passwordHash ?? null,
-            Boolean(u.isDemo),
-          ]
-        );
-        if (u.brokerProfile) {
-          const bp = u.brokerProfile;
-          await client.query(
-            `INSERT INTO public.broker_profiles (
-              user_id, is_independent, agency_name, agency_address, phone,
-              operating_localities, property_categories, specializations,
-              years_experience, properties_managed_count, website, rera_id, avatar_url,
-              verification_status, verified, bio, closed_deals_count, verification_docs
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
-            ON CONFLICT (user_id) DO NOTHING`,
-            [
-              u.id,
-              Boolean(bp.isIndependent),
-              bp.agencyName ?? '',
-              bp.agencyAddress ?? '',
-              bp.phone,
-              bp.operatingLocalities,
-              bp.propertyCategories,
-              bp.specializations ?? [],
-              bp.yearsExperience,
-              bp.propertiesManagedCount ?? 0,
-              bp.website ?? null,
-              bp.reraId ?? null,
-              bp.avatarUrl ?? null,
-              bp.verificationStatus ?? (bp.verified ? 'verified' : 'pending'),
-              Boolean(bp.verified),
-              bp.bio ?? '',
-              bp.closedDealsCount,
-              bp.verificationDocs ? JSON.stringify(bp.verificationDocs) : null,
-            ]
-          );
-        }
-      }
-
-      for (const p of seed.properties) {
-        await client.query(
-          `INSERT INTO public.properties (
-            id, broker_id, broker_name, broker_agency, broker_phone, broker_verified,
-            title, intent, transaction_type, listing_category, locality, city, pincode, landmark, address,
-            price, security_deposit, maintenance_charges, price_per_sqft, brokerage_amount, brokerage_type,
-            deposit_or_maintenance, brokerage_fee, property_type, bedrooms, bathrooms, area_sqft,
-            carpet_area_sqft, built_up_area_sqft, floor_info, floor_number, total_floors,
-            furnishing, parking, balconies, property_age, available_from, amenities,
-            description, additional_info, selling_points, video_tour_url, images,
-            availability, is_demo, map_x, map_y, lat, lng, created_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49,$50)
-          ON CONFLICT (id) DO NOTHING`,
-          [
-            p.id,
-            p.brokerId,
-            p.brokerName,
-            p.brokerAgency ?? null,
-            p.brokerPhone,
-            p.brokerVerified,
-            p.title,
-            p.intent,
-            p.transactionType ?? null,
-            p.listingCategory ?? null,
-            p.locality,
-            p.city ?? 'Bengaluru',
-            p.pincode ?? null,
-            p.landmark ?? null,
-            p.address,
-            p.price,
-            p.securityDeposit ?? null,
-            p.maintenanceCharges ?? null,
-            p.pricePerSqFt ?? null,
-            p.brokerageAmount ?? null,
-            p.brokerageType ?? null,
-            p.depositOrMaintenance ?? null,
-            p.brokerageFee,
-            p.propertyType,
-            p.bedrooms,
-            p.bathrooms,
-            p.areaSqFt,
-            p.carpetAreaSqFt ?? null,
-            p.builtUpAreaSqFt ?? null,
-            p.floorInfo,
-            p.floorNumber ?? null,
-            p.totalFloors ?? null,
-            p.furnishing,
-            p.parking ?? null,
-            p.balconies ?? null,
-            p.propertyAge ?? null,
-            p.availableFrom,
-            p.amenities,
-            p.description,
-            p.additionalInfo ?? null,
-            p.sellingPoints ?? [],
-            p.videoTourUrl ?? null,
-            p.images,
-            p.availability,
-            Boolean(p.isDemo),
-            p.mapX,
-            p.mapY,
-            p.lat ?? null,
-            p.lng ?? null,
-            p.createdAt,
-          ]
-        );
-      }
-
-      for (const r of seed.requirements) {
-        await client.query(
-          `INSERT INTO public.requirements (
-            id, seeker_id, seeker_name, seeker_phone, seeker_email, intent,
-            localities, budget_min, budget_max, property_type, bedrooms,
-            furnishing, move_in_date, amenities, notes, status, is_demo, created_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
-          ON CONFLICT (id) DO NOTHING`,
-          [
-            r.id,
-            r.seekerId,
-            r.seekerName,
-            r.seekerPhone,
-            r.seekerEmail,
-            r.intent,
-            r.localities,
-            r.budgetMin,
-            r.budgetMax,
-            r.propertyType,
-            r.bedrooms,
-            r.furnishing,
-            r.moveInDate,
-            r.amenities,
-            r.notes,
-            r.status,
-            Boolean(r.isDemo),
-            r.createdAt,
-          ]
-        );
-      }
-
-      for (const pr of seed.proposals) {
-        await client.query(
-          `INSERT INTO public.proposals (
-            id, requirement_id, property_id, broker_id, seeker_id, proposed_price,
-            brokerage_charge, message, why_matches, availability_confirmed, contact_shared,
-            status, status_detail, viewed_at, match_score, match_reasons, is_demo, created_at
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
-          ON CONFLICT (id) DO NOTHING`,
-          [
-            pr.id,
-            pr.requirementId,
-            pr.propertyId,
-            pr.brokerId,
-            pr.seekerId,
-            pr.proposedPrice,
-            pr.brokerageCharge,
-            pr.message,
-            pr.whyMatches ?? null,
-            pr.availabilityConfirmed !== false,
-            Boolean(pr.contactShared),
-            pr.status,
-            pr.statusDetail ?? 'Sent',
-            pr.viewedAt ?? null,
-            pr.matchScore,
-            pr.matchReasons,
-            Boolean(pr.isDemo),
-            pr.createdAt,
-          ]
-        );
-      }
-
-      for (const v of seed.visits) {
-        await client.query(
-          `INSERT INTO public.visits (id, property_id, proposal_id, seeker_id, seeker_name, broker_id, date, time_slot, notes, status, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING`,
-          [v.id, v.propertyId, v.proposalId ?? null, v.seekerId, v.seekerName, v.brokerId, v.date, v.timeSlot, v.notes ?? null, v.status, v.createdAt]
-        );
-      }
-
-      for (const m of seed.messages) {
-        await client.query(
-          `INSERT INTO public.messages (id, proposal_id, property_id, sender_id, sender_name, sender_role, recipient_id, body, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING`,
-          [m.id, m.proposalId ?? null, m.propertyId, m.senderId, m.senderName, m.senderRole, m.recipientId, m.body, m.createdAt]
-        );
-      }
-
-      for (const n of seed.notifications) {
-        await client.query(
-          `INSERT INTO public.notifications (id, user_id, type, title, body, related_id, read, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
-          [n.id, n.userId, n.type, n.title, n.body, n.relatedId ?? null, n.read, n.createdAt]
-        );
-      }
-
-      for (const rv of seed.reviews) {
-        await client.query(
-          `INSERT INTO public.broker_reviews (id, broker_id, author_id, author_name, rating, comment, locality, created_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING`,
-          [rv.id, rv.brokerId, rv.authorId, rv.authorName, rv.rating, rv.comment, rv.locality ?? null, rv.createdAt]
-        );
-      }
-
-      for (const pair of seed.savedPairs) {
-        await client.query(
-          `INSERT INTO public.saved_properties (user_id, property_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
-          [pair.userId, pair.propertyId]
-        );
-      }
-    });
-
-    await this.pool.query(
-      `UPDATE public.properties p
-       SET broker_rera_id = coalesce(bp.rera_id, ''),
-           broker_rera_authority = coalesce(
-             nullif(bp.verification_docs ->> 'reraAuthority', ''),
-             case
-               when lower(u.city) like '%bengaluru%' or lower(u.city) like '%karnataka%' then 'Karnataka RERA'
-               when lower(u.city) like '%mumbai%' or lower(u.city) like '%maharashtra%' or lower(u.city) like '%pune%' then 'MahaRERA'
-               when lower(u.city) like '%kerala%' or lower(u.city) like '%kochi%' or lower(u.city) like '%thiruvananthapuram%' then 'K-RERA'
-               else ''
-             end
-           )
-       FROM public.broker_profiles bp JOIN public.users u ON u.id = bp.user_id
-       WHERE p.broker_id = bp.user_id`
-    );
+  private async ensureSchemaReady(): Promise<void> {
+    await this.pool.query('SELECT id FROM public.users LIMIT 1');
   }
 
   private mapUser(row: Record<string, unknown>, bpRow?: Record<string, unknown>): StoredUser {
@@ -598,7 +348,7 @@ export class SupabaseDbAdapter implements DbAdapter {
   async listPublicBrokers(): Promise<User[]> {
     await this.ensureReady();
     const res = await this.pool.query(
-      "SELECT * FROM public.users WHERE role = 'broker' ORDER BY name ASC"
+      "SELECT * FROM public.users WHERE role = 'broker' AND is_demo = false ORDER BY name ASC"
     );
     const out: User[] = [];
     for (const u of res.rows) {
@@ -832,7 +582,7 @@ export class SupabaseDbAdapter implements DbAdapter {
       }
     };
 
-    if (!filters.includeUnavailable) add("availability = 'available'");
+    if (!filters.includeUnavailable) add("availability = 'available' AND is_demo = false");
     if (filters.brokerId) add('broker_id = $?', filters.brokerId);
     if (filters.intent) add('intent = $?', filters.intent);
     if (filters.locality && filters.locality !== 'All') add('lower(locality) = lower($?)', filters.locality);

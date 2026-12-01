@@ -24,7 +24,6 @@ export function AccountClient() {
   const [name, setName] = useState(user?.name || '');
   const [username, setUsername] = useState(user?.username || user?.email.split('@')[0] || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [city, setCity] = useState(user?.city || 'Bengaluru');
   const [agencyName, setAgencyName] = useState(user?.brokerProfile?.agencyName || '');
   const [bio, setBio] = useState(user?.brokerProfile?.bio || '');
   const [saving, setSaving] = useState(false);
@@ -38,7 +37,6 @@ export function AccountClient() {
       setName(user.name);
       setUsername(user.username || user.email.split('@')[0]);
       setPhone(user.phone);
-      setCity(user.city);
       setAgencyName(user.brokerProfile?.agencyName || '');
       setBio(user.brokerProfile?.bio || '');
     }
@@ -62,7 +60,7 @@ export function AccountClient() {
         username: username.trim(),
         name: name.trim(),
         phone: phone.trim(),
-        city: city.trim(),
+        city: 'Bengaluru',
         ...(user.brokerProfile
           ? {
               brokerProfile: {
@@ -301,15 +299,6 @@ export function AccountClient() {
               />
             </label>
 
-            <label className="space-y-1.5">
-              <span className="text-xs font-semibold text-[#5E687A]">City</span>
-              <input
-                type="text"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]"
-              />
-            </label>
           </div>
 
           {user.brokerProfile && (

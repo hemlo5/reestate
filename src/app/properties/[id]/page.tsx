@@ -19,7 +19,7 @@ export async function generateMetadata({
   const { id } = await params;
   const property = await getDb().getPropertyById(id);
 
-  if (!property) {
+  if (!property || property.isDemo) {
     return { title: 'Property Not Found' };
   }
 
@@ -56,7 +56,7 @@ export default async function PropertyDetailsPage({
     getSessionUser(),
   ]);
 
-  if (!property) {
+  if (!property || property.isDemo) {
     notFound();
   }
 

@@ -79,7 +79,7 @@ export default async function PropertiesDirectoryPage({
         <div>
           <p className="text-xs font-semibold text-[#1A56FF]">Verified Broker Inventory</p>
           <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-[#0B1324]">
-            Properties across Bengaluru & Mumbai
+            Properties across Bengaluru
           </h1>
           <p className="mt-1 text-sm text-[#5E687A] tabular-nums">
             Showing {page.items.length} of {page.total} active verified listings.

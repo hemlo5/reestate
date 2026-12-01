@@ -11,7 +11,7 @@ export async function GET(
     const { id } = await context.params;
     const db = getDb();
     const property = await db.getPropertyById(id);
-    if (!property) {
+    if (!property || property.isDemo) {
       return NextResponse.json({ error: 'Property not found' }, { status: 404 });
     }
     if (property.availability !== 'available') {

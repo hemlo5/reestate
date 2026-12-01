@@ -3,7 +3,7 @@ import { BrokerVerificationClient } from '@/components/broker/BrokerVerification
 
 export const metadata: Metadata = {
   title: 'Broker Verification',
-  description: 'Submit your state RERA registration and identity details for broker verification.',
+  description: 'Submit your Karnataka RERA registration and identity details for broker verification.',
 };
 
 export default function BrokerVerificationPage() {

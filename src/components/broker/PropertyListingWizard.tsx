@@ -116,7 +116,6 @@ export function PropertyListingWizard({
   // Step 3 — Location
   const [address, setAddress] = useState(editingProperty?.address || '');
   const [locality, setLocality] = useState(editingProperty?.locality || 'Koramangala');
-  const [city, setCity] = useState(editingProperty?.city || broker.city || 'Bengaluru');
   const [pincode, setPincode] = useState(editingProperty?.pincode || '560034');
   const [landmark, setLandmark] = useState(editingProperty?.landmark || '');
   const [mapX, setMapX] = useState(editingProperty?.mapX ?? 46);
@@ -292,8 +291,8 @@ export function PropertyListingWizard({
   const validateStep = (s: number): boolean => {
     setError('');
     if (s === 2) {
-      if (!address.trim() || !locality.trim() || !city.trim()) {
-        setError('Address, locality, and city are required.');
+      if (!address.trim() || !locality.trim()) {
+        setError('Address and locality are required.');
         return false;
       }
     }
@@ -374,7 +373,7 @@ export function PropertyListingWizard({
         transactionType,
         listingCategory,
         locality: locality.trim(),
-        city: city.trim(),
+        city: 'Bengaluru',
         pincode: pincode.trim() || undefined,
         landmark: landmark.trim() || undefined,
         address: address.trim(),
@@ -658,21 +657,6 @@ export function PropertyListingWizard({
                   </select>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="prop-city"
-                    className="block text-xs font-semibold text-[#5E687A] mb-1.5"
-                  >
-                    City *
-                  </label>
-                  <input
-                    id="prop-city"
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]"
-                  />
-                </div>
 
                 <div>
                   <label
@@ -1584,7 +1568,7 @@ export function PropertyListingWizard({
                     {title}
                   </h3>
                   <p className="text-xs text-[#5E687A]">
-                    {address}, {locality}, {city} {pincode}
+                    {address}, {locality}, Bengaluru {pincode}
                   </p>
                   <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#E6E9EF] text-xs">
                     <p className="text-[#5E687A]">

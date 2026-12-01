@@ -253,7 +253,7 @@ export function createSeedPayload(demoPasswordHash: string): SeedPayload {
         furnishing: 'Furnished',
         moveInDate: '2026-12-10',
         amenities: ['Modular Kitchen', 'High-Speed Fiber', 'Covered Parking'],
-        notes: 'Relocating from Chennai, need move-in ready apartment near metro station.',
+        notes: 'Relocating within Bengaluru and need a move-in-ready apartment near a metro station.',
         status: 'active',
         isDemo: true,
         createdAt: '2026-11-16T07:45:00.000Z',

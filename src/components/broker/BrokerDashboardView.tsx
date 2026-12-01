@@ -157,7 +157,7 @@ export function BrokerDashboardView({
         <section className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-bold text-amber-900">Your broker profile is {verificationLabel.toLowerCase()}.</p>
-            <p className="mt-1 text-xs text-amber-800">Submit your state RERA registration and identity details to request verification.</p>
+            <p className="mt-1 text-xs text-amber-800">Submit your Karnataka RERA registration and identity details to request verification.</p>
           </div>
           <button type="button" onClick={onCompleteVerification} className="min-h-[40px] shrink-0 rounded-xl bg-amber-800 px-4 text-xs font-semibold text-white hover:bg-amber-900">{verificationLabel === 'Verification pending' ? 'View submission' : 'Start verification'}</button>
         </section>

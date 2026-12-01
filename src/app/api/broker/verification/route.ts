@@ -6,7 +6,7 @@ import { handleApiError, parseJsonBody } from '@/lib/api/route-helpers';
 const submissionSchema = z.object({
   reraId: z.string().trim().min(3).max(120),
   verificationDocs: z.object({
-    reraAuthority: z.string().trim().min(2).max(100),
+    reraAuthority: z.literal('Karnataka RERA'),
     govtIdType: z.string().trim().min(2).max(80),
     govtIdNumber: z.string().trim().min(2).max(80),
     govtIdFileName: z.string().trim().max(200).optional(),

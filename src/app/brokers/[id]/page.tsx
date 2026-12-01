@@ -15,7 +15,7 @@ export async function generateMetadata({
   const db = getDb();
   const user = await db.getUserByUsername(id) ?? await db.getUserById(id);
 
-  if (!user || user.role !== 'broker') {
+  if (!user || user.role !== 'broker' || user.isDemo) {
     return { title: 'Broker Not Found' };
   }
 
@@ -48,7 +48,7 @@ export default async function BrokerProfilePage({
 
   const rawBroker = await db.getUserByUsername(id) ?? await db.getUserById(id);
 
-  if (!rawBroker || rawBroker.role !== 'broker') {
+  if (!rawBroker || rawBroker.role !== 'broker' || rawBroker.isDemo) {
     notFound();
   }
 

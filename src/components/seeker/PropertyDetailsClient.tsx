@@ -301,7 +301,7 @@ export function PropertyDetailsClient({
                 )}
                 {property.brokerReraId && (
                   <p className="mt-1 text-xs font-semibold text-[#5E687A] tabular-nums">
-                    {property.brokerReraAuthority || 'State RERA'}: {property.brokerReraId}
+                    {property.brokerReraAuthority || 'Karnataka RERA'}: {property.brokerReraId}
                   </p>
                 )}
                 <Link

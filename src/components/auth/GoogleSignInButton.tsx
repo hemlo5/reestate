@@ -10,7 +10,9 @@ export function GoogleSignInButton({ role = 'seeker', next }: { role?: UserRole;
   const signIn = async () => {
     setBusy(true); setError('');
     try {
-      const callback = new URL('/auth/callback', window.location.origin);
+      const isLocalDevelopment = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      const callbackOrigin = isLocalDevelopment ? window.location.origin : 'https://www.hemlo.in';
+      const callback = new URL('/auth/callback', callbackOrigin);
       callback.searchParams.set('role', role);
       if (next?.startsWith('/') && !next.startsWith('//')) callback.searchParams.set('next', next);
       const { error: authError } = await getSupabaseBrowserClient().auth.signInWithOAuth({

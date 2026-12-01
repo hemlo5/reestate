@@ -38,7 +38,6 @@ import type {
 } from '@/lib/validation/schemas';
 import { AppError } from './errors';
 import { inferReraAuthority } from '@/lib/rera';
-import { createSeedPayload } from './seed-data';
 import {
   mapSupabaseMessage,
   mapSupabaseNotification,
@@ -94,7 +93,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
 
   private async ensureReady(): Promise<void> {
     if (!this.readyPromise) {
-      this.readyPromise = this.seedIfEmpty().catch((err) => {
+      this.readyPromise = this.ensureSchemaReady().catch((err) => {
         this.readyPromise = null;
         throw err;
       });
@@ -102,272 +101,13 @@ export class SupabaseRestDbAdapter implements DbAdapter {
     return this.readyPromise;
   }
 
-  private async seedIfEmpty(): Promise<void> {
-    const { data, error } = await this.sb.from('users').select('id').limit(1);
-
-    if (error) {
-      if (error.code === 'PGRST205' || error.code === '42P01') {
-        throw new SupabaseSchemaMissingError();
-      }
-      throw new Error(`Supabase readiness check failed: ${error.message}`);
+  private async ensureSchemaReady(): Promise<void> {
+    const { error } = await this.sb.from('users').select('id').limit(1);
+    if (!error) return;
+    if (error.code === 'PGRST205' || error.code === '42P01') {
+      throw new SupabaseSchemaMissingError();
     }
-
-    if ((data?.length ?? 0) > 0) return;
-
-    const demoHash = await hashPassword('housed123');
-    const seed = createSeedPayload(demoHash);
-
-    const seedUsernames = new Set<string>();
-    const userRows = [];
-    for (const u of seed.users) {
-      const username = await uniqueUsernameFromEmail(u.email, async (candidate) => Promise.resolve(seedUsernames.has(candidate.toLowerCase())));
-      seedUsernames.add(username.toLowerCase());
-      userRows.push({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        username,
-        phone: u.phone,
-        role: u.role,
-        city: u.city,
-        avatar_url: u.avatarUrl ?? null,
-        auth_method: u.authMethod ?? 'password',
-        password_hash: u.passwordHash ?? null,
-        is_demo: Boolean(u.isDemo),
-      });
-    }
-
-    const { error: uErr } = await this.sb
-      .from('users')
-      .upsert(userRows, { onConflict: 'id', ignoreDuplicates: true });
-    if (uErr) throw new Error(`Supabase seed users failed: ${uErr.message}`);
-
-    const bpRows = seed.users
-      .filter((u) => u.brokerProfile)
-      .map((u) => {
-        const bp = u.brokerProfile!;
-        return {
-          user_id: u.id,
-          is_independent: Boolean(bp.isIndependent),
-          agency_name: bp.agencyName ?? '',
-          agency_address: bp.agencyAddress ?? '',
-          phone: bp.phone,
-          operating_localities: bp.operatingLocalities,
-          property_categories: bp.propertyCategories,
-          specializations: bp.specializations ?? [],
-          years_experience: bp.yearsExperience,
-          properties_managed_count: bp.propertiesManagedCount ?? 0,
-          website: bp.website ?? null,
-          rera_id: bp.reraId ?? null,
-          avatar_url: bp.avatarUrl ?? null,
-          verification_status:
-            bp.verificationStatus ?? (bp.verified ? 'verified' : 'pending'),
-          verified: Boolean(bp.verified),
-          bio: bp.bio ?? '',
-          closed_deals_count: bp.closedDealsCount,
-          verification_docs: bp.verificationDocs ?? null,
-        };
-      });
-
-    if (bpRows.length > 0) {
-      const { error: bpErr } = await this.sb
-        .from('broker_profiles')
-        .upsert(bpRows, { onConflict: 'user_id', ignoreDuplicates: true });
-      if (bpErr) throw new Error(`Supabase seed broker_profiles failed: ${bpErr.message}`);
-    }
-
-    const propRows = seed.properties.map((p) => {
-      const owner = seed.users.find((user) => user.id === p.brokerId);
-      return {
-      id: p.id,
-      broker_id: p.brokerId,
-      broker_name: p.brokerName,
-      broker_agency: p.brokerAgency ?? null,
-      broker_phone: p.brokerPhone,
-      broker_verified: p.brokerVerified,
-      broker_rera_authority: p.brokerReraAuthority || owner?.brokerProfile?.verificationDocs?.reraAuthority || inferReraAuthority(owner?.city || p.city || 'Bengaluru'),
-      broker_rera_id: p.brokerReraId || owner?.brokerProfile?.reraId || '',
-      title: p.title,
-      intent: p.intent,
-      transaction_type: p.transactionType ?? null,
-      listing_category: p.listingCategory ?? null,
-      locality: p.locality,
-      city: p.city ?? 'Bengaluru',
-      pincode: p.pincode ?? null,
-      landmark: p.landmark ?? null,
-      address: p.address,
-      price: p.price,
-      security_deposit: p.securityDeposit ?? null,
-      maintenance_charges: p.maintenanceCharges ?? null,
-      price_per_sqft: p.pricePerSqFt ?? null,
-      brokerage_amount: p.brokerageAmount ?? null,
-      brokerage_type: p.brokerageType ?? null,
-      deposit_or_maintenance: p.depositOrMaintenance ?? null,
-      brokerage_fee: p.brokerageFee,
-      property_type: p.propertyType,
-      bedrooms: p.bedrooms,
-      bathrooms: p.bathrooms,
-      area_sqft: p.areaSqFt,
-      carpet_area_sqft: p.carpetAreaSqFt ?? null,
-      built_up_area_sqft: p.builtUpAreaSqFt ?? null,
-      floor_info: p.floorInfo,
-      floor_number: p.floorNumber ?? null,
-      total_floors: p.totalFloors ?? null,
-      furnishing: p.furnishing,
-      parking: p.parking ?? null,
-      balconies: p.balconies ?? null,
-      property_age: p.propertyAge ?? null,
-      available_from: p.availableFrom,
-      amenities: p.amenities,
-      description: p.description,
-      additional_info: p.additionalInfo ?? null,
-      selling_points: p.sellingPoints ?? [],
-      video_tour_url: p.videoTourUrl ?? null,
-      images: p.images,
-      availability: p.availability,
-      is_demo: Boolean(p.isDemo),
-      map_x: p.mapX,
-      map_y: p.mapY,
-      lat: p.lat ?? null,
-      lng: p.lng ?? null,
-      created_at: p.createdAt,
-    };
-    });
-
-    const { error: pErr } = await this.sb
-      .from('properties')
-      .upsert(propRows, { onConflict: 'id', ignoreDuplicates: true });
-    if (pErr) throw new Error(`Supabase seed properties failed: ${pErr.message}`);
-
-    const reqRows = seed.requirements.map((r) => ({
-      id: r.id,
-      seeker_id: r.seekerId,
-      seeker_name: r.seekerName,
-      seeker_phone: r.seekerPhone,
-      seeker_email: r.seekerEmail,
-      intent: r.intent,
-      localities: r.localities,
-      budget_min: r.budgetMin,
-      budget_max: r.budgetMax,
-      property_type: r.propertyType,
-      bedrooms: r.bedrooms,
-      furnishing: r.furnishing,
-      move_in_date: r.moveInDate,
-      amenities: r.amenities,
-      notes: r.notes,
-      status: r.status,
-      is_demo: Boolean(r.isDemo),
-      created_at: r.createdAt,
-    }));
-
-    const { error: rErr } = await this.sb
-      .from('requirements')
-      .upsert(reqRows, { onConflict: 'id', ignoreDuplicates: true });
-    if (rErr) throw new Error(`Supabase seed requirements failed: ${rErr.message}`);
-
-    const proposalRows = seed.proposals.map((pr) => ({
-      id: pr.id,
-      requirement_id: pr.requirementId,
-      property_id: pr.propertyId,
-      broker_id: pr.brokerId,
-      seeker_id: pr.seekerId,
-      proposed_price: pr.proposedPrice,
-      brokerage_charge: pr.brokerageCharge,
-      message: pr.message,
-      why_matches: pr.whyMatches ?? null,
-      availability_confirmed: pr.availabilityConfirmed !== false,
-      contact_shared: Boolean(pr.contactShared),
-      status: pr.status,
-      status_detail: pr.statusDetail ?? 'Sent',
-      viewed_at: pr.viewedAt ?? null,
-      match_score: pr.matchScore,
-      match_reasons: pr.matchReasons,
-      is_demo: Boolean(pr.isDemo),
-      created_at: pr.createdAt,
-    }));
-
-    const { error: prErr } = await this.sb
-      .from('proposals')
-      .upsert(proposalRows, { onConflict: 'id', ignoreDuplicates: true });
-    if (prErr) throw new Error(`Supabase seed proposals failed: ${prErr.message}`);
-
-    if (seed.visits.length > 0) {
-      await this.sb.from('visits').upsert(
-        seed.visits.map((v) => ({
-          id: v.id,
-          property_id: v.propertyId,
-          proposal_id: v.proposalId ?? null,
-          seeker_id: v.seekerId,
-          seeker_name: v.seekerName,
-          broker_id: v.brokerId,
-          date: v.date,
-          time_slot: v.timeSlot,
-          notes: v.notes ?? null,
-          status: v.status,
-          created_at: v.createdAt,
-        })),
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
-    }
-
-    if (seed.messages.length > 0) {
-      await this.sb.from('messages').upsert(
-        seed.messages.map((m) => ({
-          id: m.id,
-          proposal_id: m.proposalId ?? null,
-          property_id: m.propertyId,
-          sender_id: m.senderId,
-          sender_name: m.senderName,
-          sender_role: m.senderRole,
-          recipient_id: m.recipientId,
-          body: m.body,
-          created_at: m.createdAt,
-        })),
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
-    }
-
-    if (seed.notifications.length > 0) {
-      await this.sb.from('notifications').upsert(
-        seed.notifications.map((n) => ({
-          id: n.id,
-          user_id: n.userId,
-          type: n.type,
-          title: n.title,
-          body: n.body,
-          related_id: n.relatedId ?? null,
-          read: n.read,
-          created_at: n.createdAt,
-        })),
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
-    }
-
-    if (seed.reviews.length > 0) {
-      await this.sb.from('broker_reviews').upsert(
-        seed.reviews.map((rv) => ({
-          id: rv.id,
-          broker_id: rv.brokerId,
-          author_id: rv.authorId,
-          author_name: rv.authorName,
-          rating: rv.rating,
-          comment: rv.comment,
-          locality: rv.locality ?? null,
-          created_at: rv.createdAt,
-        })),
-        { onConflict: 'id', ignoreDuplicates: true }
-      );
-    }
-
-    if (seed.savedPairs.length > 0) {
-      await this.sb.from('saved_properties').upsert(
-        seed.savedPairs.map((pair) => ({
-          user_id: pair.userId,
-          property_id: pair.propertyId,
-        })),
-        { onConflict: 'user_id,property_id', ignoreDuplicates: true }
-      );
-    }
+    throw new Error(`Supabase readiness check failed: ${error.message}`);
   }
 
   private async attachBrokerProfiles(
@@ -470,6 +210,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       .from('users')
       .select('*')
       .eq('role', 'broker')
+      .eq('is_demo', false)
       .order('name', { ascending: true });
     if (error || !data) return [];
     const hydrated = await this.attachBrokerProfiles(
@@ -758,7 +499,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
     await this.ensureReady();
     let q = this.sb.from('properties').select('*', { count: 'exact' });
 
-    if (!filters.includeUnavailable) q = q.eq('availability', 'available');
+    if (!filters.includeUnavailable) q = q.eq('availability', 'available').eq('is_demo', false);
     if (filters.brokerId) q = q.eq('broker_id', filters.brokerId);
     if (filters.intent) q = q.eq('intent', filters.intent);
     if (filters.locality && filters.locality !== 'All') {

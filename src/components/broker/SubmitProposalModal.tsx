@@ -162,7 +162,7 @@ export function SubmitProposalModal({
               ? 'Independent House'
               : 'PG / Hostel',
           locality: newLocality,
-          city: broker.city || 'Bengaluru',
+          city: 'Bengaluru',
           address: newAddress.trim(),
           price: proposedPrice,
           brokerageFee: brokerageCharge.trim(),

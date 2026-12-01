@@ -202,7 +202,7 @@ export function PublicBrokerProfileClient({
 
               {bp?.reraId && (
                 <p className="text-xs text-[#5E687A] tabular-nums">
-                  {bp.verificationDocs?.reraAuthority || 'State RERA'} registration: {bp.reraId}
+                  {bp.verificationDocs?.reraAuthority || 'Karnataka RERA'} registration: {bp.reraId}
                 </p>
               )}
 

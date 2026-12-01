@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Interactive Property Map',
   description:
-    'Explore verified homes for rent and sale across Bengaluru & Mumbai with interactive price markers.',
+    'Explore verified homes for rent and sale across Bengaluru with interactive price markers.',
 };
 
 interface MapPageProps {

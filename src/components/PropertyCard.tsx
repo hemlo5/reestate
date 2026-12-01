@@ -153,8 +153,8 @@ export function PropertyCard({
               Brokerage: {property.brokerageFee}
             </p>
             {property.brokerReraId && (
-              <p className="mt-1 text-[10px] text-[#5E687A] truncate" title={`${property.brokerReraAuthority || 'State RERA'}: ${property.brokerReraId}`}>
-                {property.brokerReraAuthority || 'State RERA'}: {property.brokerReraId}
+              <p className="mt-1 text-[10px] text-[#5E687A] truncate" title={`${property.brokerReraAuthority || 'Karnataka RERA'}: ${property.brokerReraId}`}>
+                {property.brokerReraAuthority || 'Karnataka RERA'}: {property.brokerReraId}
               </p>
             )}
           </div>
