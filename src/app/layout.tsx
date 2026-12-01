@@ -70,15 +70,11 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   let user: Awaited<ReturnType<typeof getSessionUser>> = null;
-  let demoUsers: Awaited<ReturnType<ReturnType<typeof getDb>['listDemoUsers']>> = [];
   let proposalBadgeCount = 0;
 
   try {
     const db = getDb();
-    [user, demoUsers] = await Promise.all([
-      getSessionUser(),
-      db.listDemoUsers(),
-    ]);
+    user = await getSessionUser();
 
     if (user) {
       const proposals =
@@ -100,7 +96,6 @@ export default async function RootLayout({
       <body className="min-h-screen bg-white text-[#0B1324] antialiased">
         <AppProviders
           initialUser={user}
-          initialDemoUsers={demoUsers}
           initialProposalBadgeCount={proposalBadgeCount}
         >
           <AppShell>{children}</AppShell>

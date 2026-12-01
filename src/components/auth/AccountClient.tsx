@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  Building2,
   CheckCircle2,
   ExternalLink,
   LogOut,
@@ -19,7 +18,7 @@ import { PropertyImage } from '@/components/PropertyImage';
 
 export function AccountClient() {
   const router = useRouter();
-  const { user, demoUsers, switchDemoUser, updateProfile, logout, refreshSession } = useSession();
+  const { user, updateProfile, logout, refreshSession } = useSession();
 
   const [name, setName] = useState(user?.name || '');
   const [username, setUsername] = useState(user?.username || user?.email.split('@')[0] || '');
@@ -29,7 +28,6 @@ export function AccountClient() {
   const [saving, setSaving] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
   const [error, setError] = useState('');
-  const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [switchingWorkspace, setSwitchingWorkspace] = useState(false);
 
   useEffect(() => {
@@ -79,16 +77,6 @@ export function AccountClient() {
     }
   };
 
-  const handleSwitchDemo = async (demoId: string, role: 'seeker' | 'broker') => {
-    setSwitchingId(demoId);
-    try {
-      await switchDemoUser(demoId);
-      router.push(role === 'broker' ? '/broker/dashboard' : '/');
-    } finally {
-      setSwitchingId(null);
-    }
-  };
-
   const handleSignOut = async () => {
     await logout();
     router.push('/');
@@ -126,7 +114,7 @@ export function AccountClient() {
             Account & Workspace
           </h1>
           <p className="mt-1 text-sm text-[#5E687A]">
-            Manage your profile, switch workspaces, and explore demo accounts.
+            Manage your profile and workspace.
           </p>
         </div>
 
@@ -140,68 +128,15 @@ export function AccountClient() {
         </button>
       </div>
 
-      {/* Role Switcher Cards */}
-      <section className="bg-[#F7F8FA] rounded-3xl border border-[#E6E9EF] p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      {!user.brokerProfile && user.role === 'seeker' && (
+        <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#E6E9EF] bg-[#F7F8FA] p-5">
           <div>
-            <h2 className="font-display text-base font-bold text-[#0B1324]">
-              Demo Accounts & Workspace Switcher
-            </h2>
-            <p className="text-xs text-[#5E687A]">
-              Explore both sides of the reverse marketplace with one click.
-            </p>
+            <h2 className="font-display text-base font-bold text-[#0B1324]">List properties as a broker</h2>
+            <p className="mt-1 text-sm text-[#5E687A]">Create a broker profile to manage listings and customer inquiries.</p>
           </div>
-          <Link
-            href="/broker/onboarding"
-            className="text-xs font-semibold text-[#1A56FF] hover:text-[#1244D8] inline-flex items-center gap-1"
-          >
-            <Building2 className="h-3.5 w-3.5" />
-            <span>
-              {user.brokerProfile ? 'Edit Broker Onboarding →' : 'Register New Broker →'}
-            </span>
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {demoUsers.map((u) => {
-            const active = u.id === user.id;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                disabled={switchingId !== null}
-                onClick={() => handleSwitchDemo(u.id, u.role)}
-                className={`p-3.5 rounded-2xl border text-left transition-all flex flex-col justify-between gap-2 ${
-                  active
-                    ? 'bg-[#EEF3FF] border-[#1A56FF] shadow-sm'
-                    : 'bg-white border-[#E6E9EF] hover:border-[#1A56FF]/40'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-[#1A56FF]">
-                      {u.role === 'seeker' ? 'Home Seeker' : 'Property Broker'}
-                    </span>
-                    {active && <CheckCircle2 className="h-3.5 w-3.5 text-[#1A56FF]" />}
-                  </div>
-                  <p className="mt-1 font-display text-sm font-bold text-[#0B1324]">{u.name}</p>
-                  <p className="text-xs text-[#5E687A] truncate">
-                    {u.brokerProfile?.agencyName || u.email}
-                  </p>
-                </div>
-                <p className="text-[11px] text-[#5E687A] line-clamp-1">
-                  {switchingId === u.id
-                    ? 'Switching...'
-                    : u.brokerProfile
-                    ? u.brokerProfile.operatingLocalities.slice(0, 2).join(', ')
-                    : 'Posts home requirements'}
-                </p>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
+          <Link href="/broker/onboarding" className="inline-flex min-h-[42px] items-center rounded-xl bg-[#1A56FF] px-4 text-sm font-semibold text-white">Register as a Broker</Link>
+        </section>
+      )}
       {/* Profile Editor */}
       <section className="bg-white rounded-3xl border border-[#E6E9EF] p-6 sm:p-8 shadow-[0_4px_20px_-2px_rgba(11,19,36,0.04)] space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">

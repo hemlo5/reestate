@@ -18,10 +18,6 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-export const switchDemoSchema = z.object({
-  userId: z.string().trim().min(1, 'userId is required'),
-});
-
 export const brokerVerificationDocsSchema = z
   .object({
     reraAuthority: z.literal('Karnataka RERA').optional(),

@@ -69,7 +69,7 @@ async function apiFetch<T>(url: string, init?: RequestInit): Promise<T> {
 export const apiClient = {
   // Auth & Session
   getMe() {
-    return apiFetch<{ user: User | null; demoUsers: User[] }>('/api/auth/me', {
+    return apiFetch<{ user: User | null }>('/api/auth/me', {
       cache: 'no-store',
     });
   },
@@ -102,13 +102,6 @@ export const apiClient = {
 
   logout() {
     return apiFetch<{ ok: boolean }>('/api/auth/logout', { method: 'POST' });
-  },
-
-  switchDemo(userId: string) {
-    return apiFetch<{ user: User }>('/api/auth/switch-demo', {
-      method: 'POST',
-      body: JSON.stringify({ userId }),
-    });
   },
 
   switchWorkspace(role: 'broker' | 'seeker') {

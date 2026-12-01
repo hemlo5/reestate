@@ -16,11 +16,9 @@ import { apiClient } from '@/lib/api/client';
 
 interface SessionContextValue {
   user: User | null;
-  demoUsers: User[];
   proposalBadgeCount: number;
   setProposalBadgeCount: (count: number) => void;
   refreshSession: () => Promise<void>;
-  switchDemoUser: (userId: string) => Promise<User>;
   login: (email: string, password: string) => Promise<User>;
   register: (payload: RegisterInput) => Promise<User>;
   registerAsBroker: (payload: Parameters<typeof apiClient.registerAsBroker>[0]) => Promise<User>;
@@ -54,14 +52,12 @@ function OAuthHashRecovery() {
 
 interface AppProvidersProps {
   initialUser: User | null;
-  initialDemoUsers: User[];
   initialProposalBadgeCount: number;
   children: React.ReactNode;
 }
 
 function SessionProviderInner({
   initialUser,
-  initialDemoUsers,
   initialProposalBadgeCount,
   children,
 }: AppProvidersProps) {
@@ -69,7 +65,6 @@ function SessionProviderInner({
   const queryClient = useQueryClient();
 
   const [user, setUser] = useState<User | null>(initialUser);
-  const [demoUsers, setDemoUsers] = useState<User[]>(initialDemoUsers);
   const [proposalBadgeCount, setProposalBadgeCount] = useState<number>(
     initialProposalBadgeCount
   );
@@ -79,31 +74,15 @@ function SessionProviderInner({
   }, [initialUser]);
 
   useEffect(() => {
-    setDemoUsers(initialDemoUsers);
-  }, [initialDemoUsers]);
-
-  useEffect(() => {
     setProposalBadgeCount(initialProposalBadgeCount);
   }, [initialProposalBadgeCount]);
 
   const refreshSession = useCallback(async () => {
     const data = await apiClient.getMe();
     setUser(data.user);
-    setDemoUsers(data.demoUsers);
     queryClient.invalidateQueries();
     router.refresh();
   }, [queryClient, router]);
-
-  const switchDemoUser = useCallback(
-    async (userId: string) => {
-      const res = await apiClient.switchDemo(userId);
-      setUser(res.user);
-      queryClient.clear();
-      router.refresh();
-      return res.user;
-    },
-    [queryClient, router]
-  );
 
   const login = useCallback(
     async (email: string, password: string) => {
@@ -160,11 +139,9 @@ function SessionProviderInner({
   const value = useMemo<SessionContextValue>(
     () => ({
       user,
-      demoUsers,
       proposalBadgeCount,
       setProposalBadgeCount,
       refreshSession,
-      switchDemoUser,
       login,
       register,
       registerAsBroker,
@@ -173,10 +150,8 @@ function SessionProviderInner({
     }),
     [
       user,
-      demoUsers,
       proposalBadgeCount,
       refreshSession,
-      switchDemoUser,
       login,
       register,
       registerAsBroker,

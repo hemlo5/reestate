@@ -38,7 +38,7 @@ export function PropertyDetailsClient({
   initialContactOpen = false,
 }: PropertyDetailsClientProps) {
   const router = useRouter();
-  const { user, demoUsers, switchDemoUser } = useSession();
+  const { user } = useSession();
   const isOwnListing = user?.id === property.brokerId;
 
   const [activeImageIdx, setActiveImageIdx] = useState(0);
@@ -132,20 +132,6 @@ export function PropertyDetailsClient({
       setMessageText('');
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to send message.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleQuickDemoSeeker = async () => {
-    const demoSeeker = demoUsers.find((u) => u.role === 'seeker');
-    if (!demoSeeker) {
-      router.push(`/login?next=${encodeURIComponent(`/properties/${property.id}`)}`);
-      return;
-    }
-    setBusy(true);
-    try {
-      await switchDemoUser(demoSeeker.id);
     } finally {
       setBusy(false);
     }
@@ -423,19 +409,11 @@ export function PropertyDetailsClient({
                   Sign in to message {property.brokerName} or schedule a visit
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={handleQuickDemoSeeker}
-                    className="min-h-[38px] px-4 rounded-xl bg-[#1A56FF] text-white text-xs font-semibold"
-                  >
-                    {busy ? 'Signing in...' : 'Continue as Demo Seeker'}
-                  </button>
                   <Link
                     href={`/login?next=${encodeURIComponent(`/properties/${property.id}`)}`}
                     className="min-h-[38px] px-4 rounded-xl bg-white border border-[#E6E9EF] text-xs font-semibold text-[#0B1324] inline-flex items-center"
                   >
-                    Sign in with Email
+                    Continue with Google
                   </Link>
                 </div>
               </div>
