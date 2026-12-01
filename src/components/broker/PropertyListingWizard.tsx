@@ -85,6 +85,13 @@ const LOCALITY_COORDS: Record<string, { x: number; y: number }> = {
 
 const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
 
+function getPlotAreaFromDimensions(value: string): number | null {
+  const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*(?:ft|feet|')?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(?:ft|feet|')?$/i);
+  if (!match) return null;
+  const area = Math.round(Number(match[1]) * Number(match[2]));
+  return area > 0 ? area : null;
+}
+
 export function PropertyListingWizard({
   broker,
   editingProperty,
@@ -150,6 +157,9 @@ export function PropertyListingWizard({
   const [plotUse, setPlotUse] = useState('Residential');
   const [plotFacing, setPlotFacing] = useState('');
   const [plotRoadWidth, setPlotRoadWidth] = useState('');
+  const [brokerageNotMentioned, setBrokerageNotMentioned] = useState(
+    editingProperty?.brokerageFee?.toLowerCase() === 'not mentioned'
+  );
 
   // Step 5 — Pricing
   const intent = mapTransactionToIntent(transactionType);
@@ -171,6 +181,14 @@ export function PropertyListingWizard({
   const [brokerageAmount, setBrokerageAmount] = useState<number>(
     editingProperty?.brokerageAmount ?? (intent === 'buy' ? 1 : 28000)
   );
+
+  const handlePlotDimensionsChange = (value: string) => {
+    setPlotDimensions(value);
+    const area = getPlotAreaFromDimensions(value);
+    if (area === null) return;
+    setBuiltUpAreaSqFt(area);
+    if (pricePerSqFt > 0) setPrice(Math.round(area * pricePerSqFt));
+  };
 
   // Step 6 — Amenities
   const [amenities, setAmenities] = useState<string[]>(
@@ -263,8 +281,9 @@ export function PropertyListingWizard({
     setImages((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const formattedBrokerageFee =
-    brokerageType === 'percentage'
+  const formattedBrokerageFee = brokerageNotMentioned
+    ? 'Not mentioned'
+    : brokerageType === 'percentage'
       ? `${brokerageAmount}% of ${intent === 'buy' ? 'Sale Value' : 'Annual Rent'}`
       : brokerageAmount === 0
       ? 'Zero Brokerage'
@@ -363,8 +382,8 @@ export function PropertyListingWizard({
         securityDeposit: intent === 'rent' ? securityDeposit : undefined,
         maintenanceCharges: maintenanceCharges || undefined,
         pricePerSqFt: computedPerSqFt,
-        brokerageAmount,
-        brokerageType,
+        brokerageAmount: brokerageNotMentioned ? undefined : brokerageAmount,
+        brokerageType: brokerageNotMentioned ? undefined : brokerageType,
         depositOrMaintenance: depositSummary,
         brokerageFee: formattedBrokerageFee,
         propertyType: mapDetailedCategoryToBase(listingCategory),
@@ -765,7 +784,9 @@ export function PropertyListingWizard({
                     </div>
                     <div>
                       <label htmlFor="plot-dimensions" className="block text-xs font-semibold text-[#5E687A] mb-1.5">Plot Dimensions</label>
-                      <input id="plot-dimensions" value={plotDimensions} onChange={(e) => setPlotDimensions(e.target.value)} placeholder="E.g. 30 × 40 ft" className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]" />
+                      <input id="plot-dimensions" value={plotDimensions} onChange={(e) => handlePlotDimensionsChange(e.target.value)} placeholder="E.g. 30 × 40 ft" className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324]" />
+                      <p className="mt-1 text-[11px] text-[#5E687A]">Enter length × width in feet. We’ll calculate the area; you can adjust it below.</p>
+                      {getPlotAreaFromDimensions(plotDimensions) !== null && <p className="mt-1 text-xs font-semibold text-[#1A56FF]">Calculated plot area: {getPlotAreaFromDimensions(plotDimensions)?.toLocaleString('en-IN')} sq.ft</p>}
                     </div>
                     <div>
                       <label htmlFor="plot-facing" className="block text-xs font-semibold text-[#5E687A] mb-1.5">Facing</label>
@@ -872,7 +893,11 @@ export function PropertyListingWizard({
                     type="number"
                     min={100}
                     value={builtUpAreaSqFt}
-                    onChange={(e) => setBuiltUpAreaSqFt(Number(e.target.value))}
+                    onChange={(e) => {
+                      const area = Number(e.target.value);
+                      setBuiltUpAreaSqFt(area);
+                      if (isPlot && pricePerSqFt > 0) setPrice(Math.round(area * pricePerSqFt));
+                    }}
                     className="w-full min-h-[44px] px-3 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324] tabular-nums"
                   />
                 </div>
@@ -1091,11 +1116,12 @@ export function PropertyListingWizard({
                       id="price-sqft"
                       type="number"
                       min={0}
-                      value={
-                        pricePerSqFt ||
-                        Math.round(price / Math.max(builtUpAreaSqFt || 1, 1))
-                      }
-                      onChange={(e) => setPricePerSqFt(Number(e.target.value))}
+                      value={pricePerSqFt || (isPlot ? 0 : Math.round(price / Math.max(builtUpAreaSqFt || 1, 1)))}
+                      onChange={(e) => {
+                        const unitPrice = Number(e.target.value);
+                        setPricePerSqFt(unitPrice);
+                        if (isPlot && unitPrice > 0) setPrice(Math.round(builtUpAreaSqFt * unitPrice));
+                      }}
                       className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#F7F8FA] border border-[#E6E9EF] text-sm text-[#0B1324] tabular-nums"
                     />
                   </div>
@@ -1104,16 +1130,23 @@ export function PropertyListingWizard({
 
               {/* Brokerage Section — Distinct from Property Price */}
               <div className="pt-5 border-t border-[#E6E9EF] space-y-4">
-                <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
                   <h3 className="font-display text-sm font-bold text-[#0B1324]">
                     Brokerage Charges (Separate from Property Price)
                   </h3>
                   <p className="text-xs text-[#5E687A]">
-                    Displayed clearly on proposals so customers know your transparent fee upfront.
+                    Add the fee now, or leave it undisclosed on the listing.
                   </p>
+                  </div>
+                  <button type="button" aria-pressed={brokerageNotMentioned} onClick={() => setBrokerageNotMentioned((value) => !value)} className={`min-h-[40px] rounded-xl border px-3.5 text-xs font-semibold ${brokerageNotMentioned ? 'border-[#1A56FF] bg-[#EEF3FF] text-[#1A56FF]' : 'border-[#E6E9EF] bg-white text-[#5E687A]'}`}>
+                    {brokerageNotMentioned ? 'Add charges' : 'Not mentioned'}
+                  </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {brokerageNotMentioned ? (
+                  <p className="rounded-xl bg-[#F7F8FA] p-3 text-xs text-[#5E687A]">Customers will see “Not mentioned” for brokerage on this listing.</p>
+                ) : <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <span className="block text-xs font-semibold text-[#5E687A] mb-1.5">
                       Brokerage Type
@@ -1165,7 +1198,7 @@ export function PropertyListingWizard({
                       Preview: <span className="font-semibold text-[#0B1324]">{formattedBrokerageFee}</span>
                     </p>
                   </div>
-                </div>
+                </div>}
               </div>
             </div>
           )}
