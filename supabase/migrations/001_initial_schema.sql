@@ -132,6 +132,10 @@ create table if not exists public.requirements (
   amenities text[] not null default '{}',
   notes text not null default '',
   status text not null default 'active' check (status in ('active', 'paused', 'fulfilled')),
+  kind text not null default 'seeking' check (kind in ('seeking', 'selling')),
+  seller_details jsonb,
+  seller_commission_type text check (seller_commission_type in ('fixed', 'percentage')),
+  seller_commission_amount numeric,
   is_demo boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -188,6 +192,7 @@ create index if not exists visits_broker_idx on public.visits (broker_id, create
 create table if not exists public.messages (
   id text primary key,
   proposal_id text references public.proposals(id) on delete set null,
+  requirement_id text references public.requirements(id) on delete cascade,
   property_id text references public.properties(id) on delete cascade,
   sender_id text not null references public.users(id) on delete cascade,
   sender_name text not null,

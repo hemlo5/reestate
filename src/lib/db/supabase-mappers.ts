@@ -151,6 +151,10 @@ export function mapSupabaseRequirement(row: Record<string, unknown>): Requiremen
     amenities: (row.amenities as string[]) || [],
     notes: (row.notes as string) || '',
     status: row.status as Requirement['status'],
+    kind: (row.kind as Requirement['kind'] | null) ?? 'seeking',
+    sellerProperty: (row.seller_details as Requirement['sellerProperty'] | null) ?? undefined,
+    sellerCommissionType: (row.seller_commission_type as Requirement['sellerCommissionType'] | null) ?? undefined,
+    sellerCommissionAmount: row.seller_commission_amount != null ? Number(row.seller_commission_amount) : undefined,
     isDemo: Boolean(row.is_demo),
     createdAt: new Date(row.created_at as string).toISOString(),
   };
@@ -201,6 +205,7 @@ export function mapSupabaseMessage(row: Record<string, unknown>): Message {
   return {
     id: row.id as string,
     proposalId: (row.proposal_id as string | null) ?? undefined,
+    requirementId: (row.requirement_id as string | null) ?? undefined,
     propertyId: row.property_id as string,
     senderId: row.sender_id as string,
     senderName: row.sender_name as string,

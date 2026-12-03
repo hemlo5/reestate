@@ -494,6 +494,35 @@ export class MemoryDbAdapter implements DbAdapter {
     input: CreateRequirementInput
   ): Promise<Requirement> {
     await this.ensureReady();
+    const isSelling = 'kind' in input && input.kind === 'selling';
+    if (isSelling) {
+      const created: Requirement = {
+        id: makeId('req'),
+        seekerId: seeker.id,
+        seekerName: seeker.name,
+        seekerPhone: seeker.phone,
+        seekerEmail: seeker.email,
+        intent: 'buy',
+        localities: [input.locality],
+        budgetMin: input.sellerProperty.askingPrice,
+        budgetMax: input.sellerProperty.askingPrice,
+        propertyType: 'Flat',
+        bedrooms: input.bedrooms,
+        furnishing: input.furnishing,
+        moveInDate: input.sellerProperty.availableFrom,
+        amenities: input.amenities,
+        notes: input.sellerProperty.description,
+        status: 'active',
+        kind: 'selling',
+        sellerProperty: input.sellerProperty,
+        sellerCommissionType: input.sellerCommissionType,
+        sellerCommissionAmount: input.sellerCommissionAmount,
+        isDemo: false,
+        createdAt: new Date().toISOString(),
+      };
+      this.requirements.unshift(created);
+      return structuredClone(created);
+    }
     const created: Requirement = {
       id: makeId('req'),
       seekerId: seeker.id,
@@ -511,6 +540,7 @@ export class MemoryDbAdapter implements DbAdapter {
       amenities: input.amenities ?? [],
       notes: input.notes ?? '',
       status: 'active',
+      kind: 'seeking',
       isDemo: false,
       createdAt: new Date().toISOString(),
     };
@@ -557,7 +587,7 @@ export class MemoryDbAdapter implements DbAdapter {
     const matched: MatchedLeadItem[] = [];
     for (const req of this.requirements) {
       if (req.status !== 'active') continue;
-      if (filters.intent && filters.intent !== 'All' && req.intent !== filters.intent) continue;
+      if (req.kind !== 'selling' && filters.intent && filters.intent !== 'All' && req.intent !== filters.intent) continue;
       if (
         filters.locality &&
         filters.locality !== 'All' &&
@@ -579,11 +609,11 @@ export class MemoryDbAdapter implements DbAdapter {
       }
       if (filters.query?.trim()) {
         const q = filters.query.trim().toLowerCase();
-        const hay = `${req.localities.join(' ')} ${req.notes} ${req.seekerName}`.toLowerCase();
+        const hay = `${req.localities.join(' ')} ${req.notes} ${req.seekerName} ${req.sellerProperty?.title ?? ''} ${req.sellerProperty?.description ?? ''}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
 
-      const scoredProps = brokerProps
+      const scoredProps = req.kind === 'selling' ? [] : brokerProps
         .map((property) => ({
           property,
           match: computePropertyMatch(req, property),
@@ -591,7 +621,7 @@ export class MemoryDbAdapter implements DbAdapter {
         .sort((a, b) => b.match.score - a.match.score);
 
       const best = scoredProps[0] ?? null;
-      if (filters.onlyMatchingMyInventory && (!best || best.match.score < 45)) {
+      if (filters.onlyMatchingMyInventory && req.kind !== 'selling' && (!best || best.match.score < 45)) {
         continue;
       }
 
@@ -603,6 +633,7 @@ export class MemoryDbAdapter implements DbAdapter {
         ...structuredClone(req),
         seekerPhone: contactShared ? req.seekerPhone : 'Locked until contact shared',
         seekerEmail: contactShared ? req.seekerEmail : 'Locked until contact shared',
+        sellerProperty: req.sellerProperty ? { ...req.sellerProperty, address: '' } : undefined,
       };
 
       matched.push({
@@ -786,6 +817,7 @@ export class MemoryDbAdapter implements DbAdapter {
     const created: Message = {
       id: makeId('msg'),
       proposalId: input.proposalId,
+      requirementId: input.requirementId,
       propertyId: input.propertyId,
       senderId: sender.id,
       senderName: sender.name,

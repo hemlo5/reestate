@@ -47,6 +47,15 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
+    } else if (purpose === 'seller-property') {
+      const owner = await requireRole('seeker');
+      ownerId = owner.id;
+      if (!ALLOWED_PUBLIC_IMAGE_MIMES.has(mime)) {
+        return NextResponse.json(
+          { error: 'Property photos must be JPG, PNG, or WebP.' },
+          { status: 400 }
+        );
+      }
     } else if (purpose === 'avatar') {
       const user = await getSessionUser();
       ownerId = user?.id ?? 'onboarding';

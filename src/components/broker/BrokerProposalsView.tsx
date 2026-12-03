@@ -25,6 +25,7 @@ interface BrokerProposalsViewProps {
   messages: Message[];
   onSendMessage: (payload: {
     propertyId?: string;
+    requirementId?: string;
     recipientId: string;
     proposalId?: string;
     body: string;
@@ -67,7 +68,7 @@ export function BrokerProposalsView({
   for (const message of messages) {
     if (message.proposalId) continue;
     const peerId = message.senderId === broker.id ? message.recipientId : message.senderId;
-    const threadKey = `${message.propertyId ?? 'profile'}:${peerId}`;
+    const threadKey = `${message.requirementId ? `request:${message.requirementId}` : message.propertyId ?? 'profile'}:${peerId}`;
     directThreads.set(threadKey, [...(directThreads.get(threadKey) ?? []), message]);
   }
   for (const [threadKey, thread] of directThreads) {
@@ -84,6 +85,7 @@ export function BrokerProposalsView({
     if (!customerMessage) return;
     await onSendMessage({
       propertyId: customerMessage.propertyId,
+      requirementId: customerMessage.requirementId,
       recipientId: customerMessage.senderId,
       body: text,
     });
@@ -133,13 +135,14 @@ export function BrokerProposalsView({
           <div className="mt-4 space-y-4">
             {Array.from(directThreads.entries()).map(([threadKey, thread]) => {
               const property = properties.find((item) => item.id === thread[0]?.propertyId);
+              const requirement = requirements.find((item) => item.id === thread[0]?.requirementId);
               const customer = thread.find((item) => item.senderId !== broker.id);
               return (
                 <article key={threadKey} className="rounded-2xl border border-[#E6E9EF] p-4">
                   <div className="flex flex-wrap justify-between gap-2">
                     <div>
                       <h3 className="text-sm font-semibold text-[#0B1324]">{customer?.senderName ?? 'Customer'}</h3>
-                      <p className="text-xs text-[#5E687A]">{property?.title ?? 'Broker profile inquiry'}</p>
+                      <p className="text-xs text-[#5E687A]">{property?.title ?? requirement?.sellerProperty?.title ?? 'Broker profile inquiry'}</p>
                     </div>
                     <span className="text-xs text-[#5E687A]">{thread.length} message{thread.length === 1 ? '' : 's'}</span>
                   </div>

@@ -132,6 +132,15 @@ export function BrokerLeadsClient({
     router.refresh();
   };
 
+  const handleContactSeller = async (requirement: Requirement, commissionType: 'fixed' | 'percentage', commissionAmount: number, message: string) => {
+    await apiClient.createMessage({
+      requirementId: requirement.id,
+      recipientId: requirement.seekerId,
+      body: `${commissionType === 'percentage' ? `${commissionAmount}% of the final sale price` : `₹${commissionAmount.toLocaleString('en-IN')} fixed`} commission offer. ${message.trim() || 'I would be happy to discuss representing your flat.'}`,
+    });
+    await queryClient.invalidateQueries({ queryKey: ['broker-leads', user.id] });
+  };
+
   return (
     <>
       <BrokerDiscoverLeadsView
@@ -140,6 +149,7 @@ export function BrokerLeadsClient({
         inventory={inventory}
         proposals={proposals}
         onSubmitProposal={(req) => setProposalModalReq(req)}
+        onContactSeller={handleContactSeller}
       />
 
       {effectiveCursor && (

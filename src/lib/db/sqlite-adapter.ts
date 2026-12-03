@@ -277,6 +277,10 @@ export class SqliteDbAdapter implements DbAdapter {
         amenities_json TEXT NOT NULL DEFAULT '[]',
         notes TEXT NOT NULL DEFAULT '',
         status TEXT NOT NULL DEFAULT 'active',
+        kind TEXT NOT NULL DEFAULT 'seeking',
+        seller_details_json TEXT,
+        seller_commission_type TEXT,
+        seller_commission_amount REAL,
         is_demo INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       );
@@ -326,6 +330,7 @@ export class SqliteDbAdapter implements DbAdapter {
       CREATE TABLE IF NOT EXISTS messages (
         id TEXT PRIMARY KEY,
         proposal_id TEXT REFERENCES proposals(id) ON DELETE SET NULL,
+        requirement_id TEXT REFERENCES requirements(id) ON DELETE CASCADE,
         property_id TEXT REFERENCES properties(id) ON DELETE CASCADE,
         sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         sender_name TEXT NOT NULL,
@@ -367,6 +372,16 @@ export class SqliteDbAdapter implements DbAdapter {
         PRIMARY KEY (user_id, property_id)
       );
     `);
+
+    const requirementColumns = this.db.prepare('PRAGMA table_info(requirements)').all() as Array<{ name: string }>;
+    if (!requirementColumns.some((column) => column.name === 'kind')) this.db.exec("ALTER TABLE requirements ADD COLUMN kind TEXT NOT NULL DEFAULT 'seeking'");
+    if (!requirementColumns.some((column) => column.name === 'seller_details_json')) this.db.exec('ALTER TABLE requirements ADD COLUMN seller_details_json TEXT');
+    if (!requirementColumns.some((column) => column.name === 'seller_commission_type')) this.db.exec('ALTER TABLE requirements ADD COLUMN seller_commission_type TEXT');
+    if (!requirementColumns.some((column) => column.name === 'seller_commission_amount')) this.db.exec('ALTER TABLE requirements ADD COLUMN seller_commission_amount REAL');
+    const existingMessageColumns = this.db.prepare('PRAGMA table_info(messages)').all() as Array<{ name: string }>;
+    if (!existingMessageColumns.some((column) => column.name === 'requirement_id')) this.db.exec('ALTER TABLE messages ADD COLUMN requirement_id TEXT REFERENCES requirements(id) ON DELETE CASCADE');
+    this.db.exec('CREATE INDEX IF NOT EXISTS requirements_kind_status_idx ON requirements(kind, status, created_at DESC)');
+    this.db.exec('CREATE INDEX IF NOT EXISTS messages_requirement_idx ON messages(requirement_id, created_at ASC)');
 
     const messageColumns = this.db.prepare('PRAGMA table_info(messages)').all() as Array<{
       name: string;
@@ -867,6 +882,10 @@ export class SqliteDbAdapter implements DbAdapter {
       amenities: parseJson(row.amenities_json, []),
       notes: (row.notes as string) || '',
       status: row.status as Requirement['status'],
+      kind: (row.kind as Requirement['kind'] | null) ?? 'seeking',
+      sellerProperty: parseJson(row.seller_details_json, undefined),
+      sellerCommissionType: (row.seller_commission_type as Requirement['sellerCommissionType'] | null) ?? undefined,
+      sellerCommissionAmount: row.seller_commission_amount != null ? Number(row.seller_commission_amount) : undefined,
       isDemo: Boolean(row.is_demo),
       createdAt: row.created_at as string,
     };
@@ -916,6 +935,7 @@ export class SqliteDbAdapter implements DbAdapter {
     return {
       id: row.id as string,
       proposalId: (row.proposal_id as string | null) ?? undefined,
+      requirementId: (row.requirement_id as string | null) ?? undefined,
       propertyId: row.property_id as string,
       senderId: row.sender_id as string,
       senderName: row.sender_name as string,
@@ -973,6 +993,9 @@ export class SqliteDbAdapter implements DbAdapter {
 
   private maskRequirementForViewer(req: Requirement, viewerId?: string): Requirement {
     if (viewerId && viewerId === req.seekerId) return req;
+    const sellerSafe = req.sellerProperty
+      ? { ...req.sellerProperty, address: '' }
+      : undefined;
     if (viewerId) {
       const consent = this.db
         .prepare(
@@ -981,12 +1004,13 @@ export class SqliteDbAdapter implements DbAdapter {
            LIMIT 1`
         )
         .get(req.id, viewerId);
-      if (consent) return req;
+      if (consent) return { ...req, sellerProperty: sellerSafe };
     }
     return {
       ...req,
       seekerPhone: '',
       seekerEmail: '',
+      sellerProperty: sellerSafe,
     };
   }
 
@@ -1595,6 +1619,42 @@ export class SqliteDbAdapter implements DbAdapter {
       throw new AppError('Only home seekers can post property requirements.', 403, 'FORBIDDEN');
     }
 
+    if ('kind' in input && input.kind === 'selling') {
+      const id = makeId('req');
+      const now = new Date().toISOString();
+      const details = input.sellerProperty;
+      this.withTransaction(() => {
+        this.db.prepare(`
+          INSERT INTO requirements (
+            id, seeker_id, seeker_name, seeker_phone, seeker_email, intent,
+            localities_json, budget_min, budget_max, property_type, bedrooms,
+            furnishing, move_in_date, amenities_json, notes, status, kind,
+            seller_details_json, seller_commission_type, seller_commission_amount,
+            is_demo, created_at
+          ) VALUES (?, ?, ?, ?, ?, 'buy', ?, ?, ?, 'Flat', ?, ?, ?, ?, ?, 'active', 'selling', ?, ?, ?, 0, ?)
+        `).run(
+          id, seeker.id, seeker.name, seeker.phone, seeker.email,
+          JSON.stringify([input.locality]), details.askingPrice, details.askingPrice,
+          input.bedrooms, input.furnishing, details.availableFrom,
+          JSON.stringify(input.amenities), details.description, JSON.stringify(details),
+          input.sellerCommissionType, input.sellerCommissionAmount, now
+        );
+        const brokers = this.db.prepare("SELECT id FROM users WHERE role = 'broker'").all() as Array<{ id: string }>;
+        for (const broker of brokers) {
+          this.pushNotificationSync({
+            userId: broker.id,
+            type: 'matching_requirement',
+            title: `Owner seeking a broker to sell a flat in ${input.locality}`,
+            body: `${input.bedrooms} BHK at ₹${details.askingPrice.toLocaleString('en-IN')} · Offered commission: ${input.sellerCommissionAmount}${input.sellerCommissionType === 'percentage' ? '%' : ' fixed'}`,
+            relatedId: id,
+          });
+        }
+      });
+      const created = await this.getRequirementById(id);
+      if (!created) throw new AppError('Failed to create seller request', 500, 'INTERNAL_ERROR');
+      return created;
+    }
+
     const id = makeId('req');
     const now = new Date().toISOString();
     const seekerName = input.seekerName?.trim() || seeker.name;
@@ -1776,7 +1836,7 @@ export class SqliteDbAdapter implements DbAdapter {
         }
         if (filters.query && filters.query.trim()) {
           const q = filters.query.trim().toLowerCase();
-          const hay = `${req.seekerName} ${req.localities.join(' ')} ${req.notes} ${req.amenities.join(' ')}`.toLowerCase();
+          const hay = `${req.seekerName} ${req.localities.join(' ')} ${req.notes} ${req.amenities.join(' ')} ${req.sellerProperty?.title ?? ''} ${req.sellerProperty?.description ?? ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -1784,7 +1844,7 @@ export class SqliteDbAdapter implements DbAdapter {
       .map((req) => {
         let bestProperty: Property | null = null;
         let bestMatch = null;
-        for (const prop of brokerInventory) {
+        for (const prop of req.kind === 'selling' ? [] : brokerInventory) {
           const m = computePropertyMatch(req, prop);
           if (!bestMatch || m.score > bestMatch.score) {
             bestMatch = m;
@@ -1800,7 +1860,7 @@ export class SqliteDbAdapter implements DbAdapter {
       });
 
     if (filters.onlyMatchingMyInventory) {
-      items = items.filter((item) => (item.bestMatch?.score ?? 0) >= 55);
+      items = items.filter((item) => item.requirement.kind === 'selling' || (item.bestMatch?.score ?? 0) >= 55);
     }
 
     items.sort((a, b) => (b.bestMatch?.score ?? 0) - (a.bestMatch?.score ?? 0));
@@ -2199,12 +2259,13 @@ export class SqliteDbAdapter implements DbAdapter {
     const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO messages (id, proposal_id, property_id, sender_id, sender_name, sender_role, recipient_id, body, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO messages (id, proposal_id, requirement_id, property_id, sender_id, sender_name, sender_role, recipient_id, body, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         id,
         input.proposalId ?? null,
+        input.requirementId ?? null,
         input.propertyId ?? null,
         sender.id,
         sender.name,

@@ -118,8 +118,29 @@ export interface Requirement {
   amenities: string[];
   notes: string;
   status: 'active' | 'paused' | 'fulfilled';
+  kind?: 'seeking' | 'selling';
+  sellerProperty?: SellerPropertyDetails;
+  sellerCommissionType?: 'fixed' | 'percentage';
+  sellerCommissionAmount?: number;
   isDemo?: boolean;
   createdAt: string;
+}
+
+export interface SellerPropertyDetails {
+  title: string;
+  address: string;
+  pincode?: string;
+  landmark?: string;
+  askingPrice: number;
+  bathrooms: number;
+  areaSqFt: number;
+  floorInfo: string;
+  propertyAge?: string;
+  availableFrom: string;
+  parking?: string;
+  balconies?: number;
+  description: string;
+  images: string[];
 }
 
 export interface Property {
@@ -215,6 +236,7 @@ export interface Visit {
 export interface Message {
   id: string;
   proposalId?: string;
+  requirementId?: string;
   propertyId?: string;
   senderId: string;
   senderName: string;

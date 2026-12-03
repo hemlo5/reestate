@@ -93,6 +93,7 @@ export const updateProfileSchema = z.object({
 
 export const createRequirementSchema = z
   .object({
+    kind: z.literal('seeking').optional(),
     seekerName: z.string().trim().min(2).max(120).optional(),
     seekerPhone: z.string().trim().max(30).optional(),
     seekerEmail: z.string().trim().email().optional(),
@@ -111,6 +112,38 @@ export const createRequirementSchema = z
     message: 'Maximum budget must be greater than or equal to minimum budget',
     path: ['budgetMax'],
   });
+
+export const sellerPropertyDetailsSchema = z.object({
+  title: z.string().trim().min(3).max(180),
+  address: z.string().trim().min(3).max(300),
+  pincode: z.string().trim().max(16).optional(),
+  landmark: z.string().trim().max(160).optional(),
+  askingPrice: z.coerce.number().int().positive().max(2_000_000_000),
+  bathrooms: z.coerce.number().int().min(0).max(15),
+  areaSqFt: z.coerce.number().int().positive().max(100_000),
+  floorInfo: z.string().trim().min(1).max(120),
+  propertyAge: z.string().trim().max(60).optional(),
+  availableFrom: z.string().trim().min(1).max(80),
+  parking: z.string().trim().max(120).optional(),
+  balconies: z.coerce.number().int().min(0).max(20).optional(),
+  description: z.string().trim().max(4000).default(''),
+  images: z.array(safeImagePathOrUrl).min(1, 'Add at least one property photo').max(15),
+});
+
+export const createSellerRequirementSchema = z.object({
+  kind: z.literal('selling'),
+  locality: z.string().trim().min(2).max(80),
+  bedrooms: z.coerce.number().int().min(0).max(15),
+  furnishing: z.enum(['Furnished', 'Semi-furnished', 'Unfurnished']),
+  amenities: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
+  sellerProperty: sellerPropertyDetailsSchema,
+  sellerCommissionType: z.enum(['fixed', 'percentage']),
+  sellerCommissionAmount: z.coerce.number().positive().max(100_000_000),
+}).superRefine((value, ctx) => {
+  if (value.sellerCommissionType === 'percentage' && value.sellerCommissionAmount > 10) {
+    ctx.addIssue({ code: 'custom', path: ['sellerCommissionAmount'], message: 'Commission percentage cannot exceed 10%.' });
+  }
+});
 
 export const updateRequirementSchema = z.object({
   status: z.enum(['active', 'paused', 'fulfilled']).optional(),
@@ -227,6 +260,7 @@ export const updateVisitSchema = z.object({
 
 export const createMessageSchema = z.object({
   propertyId: z.string().trim().min(1).optional(),
+  requirementId: z.string().trim().min(1).optional(),
   proposalId: z.string().trim().min(1).optional(),
   recipientId: z.string().trim().min(1),
   body: z.string().trim().min(1, 'Message cannot be empty').max(2000),
@@ -250,7 +284,9 @@ export const createReviewSchema = z.object({
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;
-export type CreateRequirementInput = z.infer<typeof createRequirementSchema>;
+export type CreateRequirementInput =
+  | z.infer<typeof createRequirementSchema>
+  | z.infer<typeof createSellerRequirementSchema>;
 export type UpdateRequirementInput = z.infer<typeof updateRequirementSchema>;
 export type CreatePropertyInput = z.infer<typeof createPropertySchema>;
 export type UpdatePropertyInput = z.infer<typeof updatePropertySchema>;

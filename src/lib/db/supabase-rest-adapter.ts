@@ -784,7 +784,49 @@ export class SupabaseRestDbAdapter implements DbAdapter {
         'FORBIDDEN'
       );
     }
+    const isSelling = 'kind' in input && input.kind === 'selling';
     const id = makeId('req');
+    if (isSelling) {
+      const details = input.sellerProperty;
+      const { error } = await this.sb.from('requirements').insert({
+        id,
+        seeker_id: seeker.id,
+        seeker_name: seeker.name,
+        seeker_phone: seeker.phone,
+        seeker_email: seeker.email,
+        intent: 'buy',
+        localities: [input.locality],
+        budget_min: details.askingPrice,
+        budget_max: details.askingPrice,
+        property_type: 'Flat',
+        bedrooms: input.bedrooms,
+        furnishing: input.furnishing,
+        move_in_date: details.availableFrom,
+        amenities: input.amenities,
+        notes: details.description,
+        status: 'active',
+        kind: 'selling',
+        seller_details: details,
+        seller_commission_type: input.sellerCommissionType,
+        seller_commission_amount: input.sellerCommissionAmount,
+        is_demo: false,
+      });
+      if (error) throw new AppError(error.message, 500, 'INTERNAL_ERROR');
+      const { data: brokers } = await this.sb.from('users').select('id').eq('role', 'broker');
+      if (brokers?.length) {
+        await this.sb.from('notifications').insert(brokers.map((broker) => ({
+          id: makeId('notif'),
+          user_id: broker.id,
+          type: 'matching_requirement',
+          title: `Owner seeking a broker to sell a flat in ${input.locality}`,
+          body: `${input.bedrooms} BHK at ₹${details.askingPrice.toLocaleString('en-IN')} · Offered commission: ${input.sellerCommissionAmount}${input.sellerCommissionType === 'percentage' ? '%' : ' fixed'}`,
+          related_id: id,
+        })));
+      }
+      const created = await this.getRequirementById(id);
+      if (!created) throw new AppError('Failed to create seller request', 500, 'INTERNAL_ERROR');
+      return created;
+    }
     const { error } = await this.sb.from('requirements').insert({
       id,
       seeker_id: seeker.id,
@@ -802,6 +844,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       amenities: input.amenities,
       notes: input.notes,
       status: 'active',
+      kind: 'seeking',
       is_demo: false,
     });
     if (error) {
@@ -948,12 +991,12 @@ export class SupabaseRestDbAdapter implements DbAdapter {
     let items: MatchedLeadItem[] = (reqRes.data ?? [])
       .map((r) => mapSupabaseRequirement(r as Record<string, unknown>))
       .map((req) =>
-        consentSet.has(req.id) || req.seekerId === filters.brokerId
+        req.seekerId === filters.brokerId
           ? req
-          : { ...req, seekerPhone: '', seekerEmail: '' }
+          : { ...req, seekerPhone: consentSet.has(req.id) ? req.seekerPhone : '', seekerEmail: consentSet.has(req.id) ? req.seekerEmail : '', sellerProperty: req.sellerProperty ? { ...req.sellerProperty, address: '' } : undefined }
       )
       .filter((req) => {
-        if (filters.intent && filters.intent !== 'All' && req.intent !== filters.intent)
+        if (req.kind !== 'selling' && filters.intent && filters.intent !== 'All' && req.intent !== filters.intent)
           return false;
         if (
           filters.propertyType &&
@@ -976,7 +1019,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
         if (filters.query && filters.query.trim()) {
           const q = filters.query.trim().toLowerCase();
           const hay =
-            `${req.seekerName} ${req.localities.join(' ')} ${req.notes} ${req.amenities.join(' ')}`.toLowerCase();
+            `${req.seekerName} ${req.localities.join(' ')} ${req.notes} ${req.amenities.join(' ')} ${req.sellerProperty?.title ?? ''} ${req.sellerProperty?.description ?? ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -984,7 +1027,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       .map((req) => {
         let bestProperty: Property | null = null;
         let bestMatch = null;
-        for (const prop of inventory) {
+        for (const prop of req.kind === 'selling' ? [] : inventory) {
           const m = computePropertyMatch(req, prop);
           if (!bestMatch || m.score > bestMatch.score) {
             bestMatch = m;
@@ -1000,7 +1043,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       });
 
     if (filters.onlyMatchingMyInventory) {
-      items = items.filter((item) => (item.bestMatch?.score ?? 0) >= 55);
+      items = items.filter((item) => item.requirement.kind === 'selling' || (item.bestMatch?.score ?? 0) >= 55);
     }
     items.sort((a, b) => (b.bestMatch?.score ?? 0) - (a.bestMatch?.score ?? 0));
 
@@ -1444,6 +1487,7 @@ export class SupabaseRestDbAdapter implements DbAdapter {
       .insert({
         id,
         proposal_id: input.proposalId ?? null,
+        requirement_id: input.requirementId ?? null,
         property_id: input.propertyId ?? null,
         sender_id: sender.id,
         sender_name: sender.name,

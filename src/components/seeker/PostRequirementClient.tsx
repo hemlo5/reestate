@@ -7,6 +7,7 @@ import type { CreateRequirementInput } from '@/lib/validation/schemas';
 import { apiClient } from '@/lib/api/client';
 import { useSession } from '@/components/providers/AppProviders';
 import { AuthGateCard } from '@/components/AuthGateCard';
+import { SellerPropertyWizard } from './SellerPropertyWizard';
 import { PostRequirementWizard } from './PostRequirementWizard';
 
 export function PostRequirementClient() {
@@ -54,12 +55,33 @@ export function PostRequirementClient() {
     router.refresh();
   };
 
+  if (searchParams.get('mode') === 'sell') {
+    return (
+      <SellerPropertyWizard
+        user={user}
+        onCancel={() => router.push('/seeker/requirements')}
+        onSubmit={handleSubmit}
+      />
+    );
+  }
+
   return (
-    <PostRequirementWizard
-      user={user}
-      initialPrefill={initialPrefill}
-      onCancel={() => router.push('/')}
-      onSubmit={handleSubmit}
-    />
+    <>
+      <div className="mx-auto max-w-3xl px-4 pt-5 sm:px-6">
+        <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#D8E2FF] bg-[#F5F7FF] p-4 sm:flex-row sm:items-center sm:p-5">
+          <div>
+            <h2 className="font-display text-base font-bold text-[#0B1324]">Own a flat you want to sell?</h2>
+            <p className="mt-1 text-sm text-[#5E687A]">Post property details and the commission you are offering. Brokers can contact you to discuss representation.</p>
+          </div>
+          <button type="button" onClick={() => router.push('/seeker/requirements/new?mode=sell')} className="min-h-[42px] shrink-0 rounded-xl bg-[#1A56FF] px-4 text-sm font-semibold text-white">Find a selling broker</button>
+        </div>
+      </div>
+      <PostRequirementWizard
+        user={user}
+        initialPrefill={initialPrefill}
+        onCancel={() => router.push('/')}
+        onSubmit={handleSubmit}
+      />
+    </>
   );
 }

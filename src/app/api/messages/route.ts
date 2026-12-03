@@ -35,7 +35,32 @@ export async function POST(req: Request) {
     const recipient = await db.getUserById(parsed.recipientId);
     if (!recipient) throw new AppError('Recipient not found.', 404, 'NOT_FOUND');
 
-    if (parsed.proposalId) {
+    if (parsed.requirementId) {
+      if (parsed.proposalId || parsed.propertyId) {
+        throw new AppError('Seller request messages must use their request thread.', 400, 'BAD_REQUEST');
+      }
+      const requirement = await db.getRequirementById(parsed.requirementId);
+      if (!requirement || requirement.kind !== 'selling' || requirement.status !== 'active') {
+        throw new AppError('Seller request is unavailable.', 404, 'NOT_FOUND');
+      }
+      if (actor.id === requirement.seekerId) {
+        const existingThread = (await db.listMessagesForUser(actor.id)).some(
+          (message) =>
+            message.requirementId === requirement.id &&
+            message.senderId === parsed.recipientId &&
+            message.recipientId === actor.id
+        );
+        if (actor.role !== 'seeker' || recipient.role !== 'broker' || !existingThread) {
+          throw new AppError('Reply to a broker who contacted you about this request.', 403, 'FORBIDDEN');
+        }
+      } else if (
+        actor.role !== 'broker' ||
+        parsed.recipientId !== requirement.seekerId ||
+        recipient.role !== 'seeker'
+      ) {
+        throw new AppError('Only a broker can contact the owner about this seller request.', 403, 'FORBIDDEN');
+      }
+    } else if (parsed.proposalId) {
       const proposal = await db.getProposalById(parsed.proposalId);
       if (
         !proposal ||

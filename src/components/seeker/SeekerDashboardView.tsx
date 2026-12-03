@@ -1,32 +1,38 @@
 'use client';
 
+import { useState } from 'react';
 import { Calendar, Pause, Play, Plus, Trash2 } from 'lucide-react';
-import type { Proposal, Requirement, Visit } from '@/types';
+import type { Message, Proposal, Requirement, Visit } from '@/types';
 import { formatBudgetRange, formatRelativeDate } from '@/lib/matching';
 
 interface SeekerDashboardViewProps {
   requirements: Requirement[];
   proposals: Proposal[];
   visits: Visit[];
+  messages: Message[];
   savedCount: number;
   onPostNew: () => void;
   onViewProposals: (requirementId?: string) => void;
   onToggleStatus: (req: Requirement) => Promise<void>;
   onDeleteRequirement: (id: string) => Promise<void>;
   onOpenSaved: () => void;
+  onSendMessage: (payload: { requirementId: string; recipientId: string; body: string }) => Promise<void>;
 }
 
 export function SeekerDashboardView({
   requirements,
   proposals,
   visits,
+  messages,
   savedCount,
   onPostNew,
   onViewProposals,
   onToggleStatus,
   onDeleteRequirement,
   onOpenSaved,
+  onSendMessage,
 }: SeekerDashboardViewProps) {
+  const [sellerReplies, setSellerReplies] = useState<Record<string, string>>({});
   const activeCount = requirements.filter((r) => r.status === 'active').length;
   const respondedBrokerIds = new Set(proposals.map((p) => p.brokerId));
   const upcomingVisitsCount = visits.filter((v) => v.status !== 'cancelled').length;
@@ -95,7 +101,7 @@ export function SeekerDashboardView({
 
       {/* Requirement Cards */}
       <section className="mt-8" aria-label="Posted requirements">
-        {requirements.length === 0 ? (
+      {requirements.length === 0 ? (
           <div className="bg-[#F7F8FA] rounded-3xl border border-[#E6E9EF] p-10 text-center">
             <h2 className="font-display text-lg font-bold text-[#0B1324]">
               No requirements posted yet
@@ -116,6 +122,13 @@ export function SeekerDashboardView({
             {requirements.map((req) => {
               const reqProposals = proposals.filter((p) => p.requirementId === req.id);
               const reqBrokers = new Set(reqProposals.map((p) => p.brokerId)).size;
+              const isSelling = req.kind === 'selling';
+              const sellerMessages = messages.filter((message) => message.requirementId === req.id);
+              const sellerConversations = new Map<string, Message[]>();
+              for (const message of sellerMessages) {
+                const brokerId = message.senderId === req.seekerId ? message.recipientId : message.senderId;
+                sellerConversations.set(brokerId, [...(sellerConversations.get(brokerId) ?? []), message]);
+              }
 
               return (
                 <article
@@ -126,7 +139,7 @@ export function SeekerDashboardView({
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <p className="text-xs font-medium text-[#5E687A] tabular-nums">
-                          {req.intent === 'rent' ? 'Rent' : 'Buy'} · Posted{' '}
+                          {isSelling ? 'Selling mandate' : req.intent === 'rent' ? 'Rent' : 'Buy'} · Posted{' '}
                           {formatRelativeDate(req.createdAt)} ·{' '}
                           <span
                             className={
@@ -139,17 +152,19 @@ export function SeekerDashboardView({
                           </span>
                         </p>
                         <h2 className="mt-1 font-display text-lg font-bold text-[#0B1324]">
-                          {req.bedrooms === 4 ? '4+' : req.bedrooms} BHK {req.propertyType} in{' '}
-                          {req.localities.join(', ')}
+                          {isSelling ? req.sellerProperty?.title : `${req.bedrooms === 4 ? '4+' : req.bedrooms} BHK ${req.propertyType}`} in{' '}
+                          {!isSelling && req.localities.join(', ')}
                         </h2>
                       </div>
 
                       <p className="font-display text-base font-bold text-[#1A56FF] tabular-nums whitespace-nowrap">
-                        {formatBudgetRange(req.budgetMin, req.budgetMax, req.intent)}
+                        {isSelling && req.sellerProperty
+                          ? formatBudgetRange(req.sellerProperty.askingPrice, req.sellerProperty.askingPrice, 'buy')
+                          : formatBudgetRange(req.budgetMin, req.budgetMax, req.intent)}
                       </p>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5E687A]">
+                    {!isSelling && <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#5E687A]">
                       <span>{req.furnishing}</span>
                       <span aria-hidden="true">·</span>
                       <span className="inline-flex items-center gap-1 tabular-nums">
@@ -162,12 +177,33 @@ export function SeekerDashboardView({
                           <span>{req.amenities.slice(0, 3).join(', ')}</span>
                         </>
                       )}
-                    </div>
+                    </div>}
 
-                    {req.notes && (
+                    {isSelling && req.sellerProperty && (
+                      <div className="mt-3 rounded-xl bg-[#F7F8FA] p-3 text-xs text-[#5E687A]">
+                        <p>{req.bedrooms} BHK · {req.sellerProperty.bathrooms} bath · {req.sellerProperty.areaSqFt.toLocaleString('en-IN')} sq.ft · {req.sellerProperty.floorInfo} · {req.localities[0]}</p>
+                        <p className="mt-1 font-semibold text-[#1A56FF]">You offered {req.sellerCommissionType === 'percentage' ? `${req.sellerCommissionAmount}%` : `₹${req.sellerCommissionAmount?.toLocaleString('en-IN')} fixed`} commission.</p>
+                      </div>
+                    )}
+
+                    {!isSelling && req.notes && (
                       <p className="mt-3 text-sm text-[#5E687A] line-clamp-2">{req.notes}</p>
                     )}
                   </div>
+
+                  {isSelling && (
+                    <div className="mt-4 space-y-3 border-t border-[#E6E9EF] pt-4">
+                      <h3 className="text-sm font-semibold text-[#0B1324]">Broker conversations</h3>
+                      {sellerConversations.size === 0 ? <p className="text-xs text-[#5E687A]">Interested brokers will send commission offers here.</p> : Array.from(sellerConversations.entries()).map(([brokerId, thread]) => {
+                        const firstBrokerMsg = thread.find((message) => message.senderId !== req.seekerId);
+                        return <div key={brokerId} className="space-y-2 rounded-xl border border-[#E6E9EF] p-3">
+                          <p className="text-xs font-semibold text-[#0B1324]">{firstBrokerMsg?.senderName ?? 'Broker'}</p>
+                          <div className="max-h-40 space-y-2 overflow-y-auto rounded-lg bg-[#F7F8FA] p-2.5">{thread.map((message) => <div key={message.id} className={`max-w-[90%] rounded-lg px-3 py-2 text-xs ${message.senderId === req.seekerId ? 'ml-auto bg-[#1A56FF] text-white' : 'bg-white text-[#0B1324]'}`}><p className="mb-0.5 font-semibold opacity-75">{message.senderName}</p><p>{message.body}</p></div>)}</div>
+                          <form onSubmit={async (event) => { event.preventDefault(); const body = (sellerReplies[brokerId] || '').trim(); if (!body) return; await onSendMessage({ requirementId: req.id, recipientId: brokerId, body }); setSellerReplies((current) => ({ ...current, [brokerId]: '' })); }} className="flex gap-2"><input value={sellerReplies[brokerId] || ''} onChange={(event) => setSellerReplies((current) => ({ ...current, [brokerId]: event.target.value }))} placeholder="Discuss terms with this broker..." className="h-10 min-w-0 flex-1 rounded-lg border border-[#E6E9EF] px-3 text-xs" /><button type="submit" disabled={!(sellerReplies[brokerId] || '').trim()} className="rounded-lg bg-[#1A56FF] px-3 text-xs font-semibold text-white disabled:opacity-50">Reply</button></form>
+                        </div>;
+                      })}
+                    </div>
+                  )}
 
                   <div className="mt-5 pt-4 border-t border-[#E6E9EF] flex flex-wrap items-center justify-between gap-3">
                     <div className="text-xs font-medium text-[#0B1324] tabular-nums">

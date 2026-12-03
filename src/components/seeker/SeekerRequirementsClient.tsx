@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Proposal, Requirement, Visit } from '@/types';
+import type { Message, Proposal, Requirement, Visit } from '@/types';
 import { apiClient } from '@/lib/api/client';
 import { useSession } from '@/components/providers/AppProviders';
 import { AuthGateCard } from '@/components/AuthGateCard';
@@ -47,6 +47,14 @@ export function SeekerRequirementsClient({
     enabled: Boolean(isSeeker),
   });
 
+  const { data: messages = [] } = useQuery({
+    queryKey: ['messages', user?.id],
+    queryFn: async () => (await apiClient.listMessages()).messages,
+    enabled: Boolean(isSeeker),
+    refetchInterval: isSeeker ? 5000 : false,
+    refetchIntervalInBackground: false,
+  });
+
   const { data: savedData } = useQuery({
     queryKey: ['saved', user?.id],
     queryFn: () => apiClient.listSaved(),
@@ -85,6 +93,7 @@ export function SeekerRequirementsClient({
       requirements={requirements}
       proposals={proposals}
       visits={visits}
+      messages={messages}
       savedCount={savedData?.savedIds.length ?? initialSavedCount}
       onPostNew={() => router.push('/seeker/requirements/new')}
       onViewProposals={(requirementId) =>
@@ -97,6 +106,10 @@ export function SeekerRequirementsClient({
       onToggleStatus={handleToggleStatus}
       onDeleteRequirement={handleDeleteRequirement}
       onOpenSaved={() => router.push('/seeker/saved')}
+      onSendMessage={async (payload) => {
+        await apiClient.createMessage(payload);
+        await queryClient.invalidateQueries({ queryKey: ['messages', user.id] });
+      }}
     />
   );
 }

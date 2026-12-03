@@ -207,6 +207,10 @@ export class SupabaseDbAdapter implements DbAdapter {
       amenities: (row.amenities as string[]) || [],
       notes: (row.notes as string) || '',
       status: row.status as Requirement['status'],
+      kind: (row.kind as Requirement['kind'] | null) ?? 'seeking',
+      sellerProperty: (row.seller_details as Requirement['sellerProperty'] | null) ?? undefined,
+      sellerCommissionType: (row.seller_commission_type as Requirement['sellerCommissionType'] | null) ?? undefined,
+      sellerCommissionAmount: row.seller_commission_amount != null ? Number(row.seller_commission_amount) : undefined,
       isDemo: Boolean(row.is_demo),
       createdAt: new Date(row.created_at as string).toISOString(),
     };
@@ -255,6 +259,7 @@ export class SupabaseDbAdapter implements DbAdapter {
     return {
       id: row.id as string,
       proposalId: (row.proposal_id as string | null) ?? undefined,
+      requirementId: (row.requirement_id as string | null) ?? undefined,
       propertyId: (row.property_id as string | null) ?? undefined,
       senderId: row.sender_id as string,
       senderName: row.sender_name as string,
@@ -810,6 +815,30 @@ export class SupabaseDbAdapter implements DbAdapter {
     if (seeker.role !== 'seeker') {
       throw new AppError('Only home seekers can post property requirements.', 403, 'FORBIDDEN');
     }
+    if ('kind' in input && input.kind === 'selling') {
+      const id = makeId('req');
+      const details = input.sellerProperty;
+      await this.pool.query(
+        `INSERT INTO public.requirements (
+          id, seeker_id, seeker_name, seeker_phone, seeker_email, intent,
+          localities, budget_min, budget_max, property_type, bedrooms,
+          furnishing, move_in_date, amenities, notes, status, kind,
+          seller_details, seller_commission_type, seller_commission_amount, is_demo
+        ) VALUES ($1,$2,$3,$4,$5,'buy',$6,$7,$7,'Flat',$8,$9,$10,$11,$12,'active','selling',$13,$14,$15,false)`,
+        [id, seeker.id, seeker.name, seeker.phone, seeker.email, [input.locality], details.askingPrice, input.bedrooms, input.furnishing, details.availableFrom, input.amenities, details.description, details, input.sellerCommissionType, input.sellerCommissionAmount]
+      );
+      const brokers = await this.pool.query<{ id: string }>("SELECT id FROM public.users WHERE role = 'broker'");
+      for (const broker of brokers.rows) {
+        await this.pool.query(
+          `INSERT INTO public.notifications (id, user_id, type, title, body, related_id)
+           VALUES ($1,$2,'matching_requirement',$3,$4,$5)`,
+          [makeId('notif'), broker.id, `Owner seeking a broker to sell a flat in ${input.locality}`, `${input.bedrooms} BHK at ₹${details.askingPrice.toLocaleString('en-IN')} · Offered commission: ${input.sellerCommissionAmount}${input.sellerCommissionType === 'percentage' ? '%' : ' fixed'}`, id]
+        );
+      }
+      const created = await this.getRequirementById(id);
+      if (!created) throw new AppError('Failed to create seller request', 500, 'INTERNAL_ERROR');
+      return created;
+    }
     const id = makeId('req');
     await this.withTransaction(async (client) => {
       await client.query(
@@ -921,12 +950,12 @@ export class SupabaseDbAdapter implements DbAdapter {
     let items: MatchedLeadItem[] = reqRes.rows
       .map((r) => this.mapRequirement(r))
       .map((req) =>
-        consentSet.has(req.id) || req.seekerId === filters.brokerId
+        req.seekerId === filters.brokerId
           ? req
-          : { ...req, seekerPhone: '', seekerEmail: '' }
+          : { ...req, seekerPhone: consentSet.has(req.id) ? req.seekerPhone : '', seekerEmail: consentSet.has(req.id) ? req.seekerEmail : '', sellerProperty: req.sellerProperty ? { ...req.sellerProperty, address: '' } : undefined }
       )
       .filter((req) => {
-        if (filters.intent && filters.intent !== 'All' && req.intent !== filters.intent) return false;
+        if (req.kind !== 'selling' && filters.intent && filters.intent !== 'All' && req.intent !== filters.intent) return false;
         if (filters.propertyType && filters.propertyType !== 'All' && req.propertyType !== filters.propertyType) return false;
         if (filters.bedrooms && filters.bedrooms !== 'All') {
           if (filters.bedrooms >= 4 ? req.bedrooms < 4 : req.bedrooms !== filters.bedrooms) return false;
@@ -936,7 +965,7 @@ export class SupabaseDbAdapter implements DbAdapter {
         }
         if (filters.query && filters.query.trim()) {
           const q = filters.query.trim().toLowerCase();
-          const hay = `${req.seekerName} ${req.localities.join(' ')} ${req.notes} ${req.amenities.join(' ')}`.toLowerCase();
+          const hay = `${req.seekerName} ${req.localities.join(' ')} ${req.notes} ${req.amenities.join(' ')} ${req.sellerProperty?.title ?? ''} ${req.sellerProperty?.description ?? ''}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -944,7 +973,7 @@ export class SupabaseDbAdapter implements DbAdapter {
       .map((req) => {
         let bestProperty: Property | null = null;
         let bestMatch = null;
-        for (const prop of inventory) {
+        for (const prop of req.kind === 'selling' ? [] : inventory) {
           const m = computePropertyMatch(req, prop);
           if (!bestMatch || m.score > bestMatch.score) {
             bestMatch = m;
@@ -960,7 +989,7 @@ export class SupabaseDbAdapter implements DbAdapter {
       });
 
     if (filters.onlyMatchingMyInventory) {
-      items = items.filter((item) => (item.bestMatch?.score ?? 0) >= 55);
+      items = items.filter((item) => item.requirement.kind === 'selling' || (item.bestMatch?.score ?? 0) >= 55);
     }
     items.sort((a, b) => (b.bestMatch?.score ?? 0) - (a.bestMatch?.score ?? 0));
 
@@ -1236,9 +1265,9 @@ export class SupabaseDbAdapter implements DbAdapter {
     }
     const id = makeId('msg');
     const res = await this.pool.query(
-      `INSERT INTO public.messages (id, proposal_id, property_id, sender_id, sender_name, sender_role, recipient_id, body)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-      [id, input.proposalId ?? null, input.propertyId ?? null, sender.id, sender.name, sender.role, input.recipientId, input.body.trim()]
+      `INSERT INTO public.messages (id, proposal_id, requirement_id, property_id, sender_id, sender_name, sender_role, recipient_id, body)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+      [id, input.proposalId ?? null, input.requirementId ?? null, input.propertyId ?? null, sender.id, sender.name, sender.role, input.recipientId, input.body.trim()]
     );
     return this.mapMessage(res.rows[0]);
   }

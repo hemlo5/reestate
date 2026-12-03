@@ -99,6 +99,7 @@ export function BrokerProposalsClient({
 
   const handleSendMessage = async (payload: {
     propertyId?: string;
+    requirementId?: string;
     recipientId: string;
     proposalId?: string;
     body: string;

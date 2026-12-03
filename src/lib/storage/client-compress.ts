@@ -67,7 +67,7 @@ export async function compressImageFile(
 
 export async function uploadMediaFile(params: {
   file: File;
-  purpose: 'property' | 'avatar' | 'verification';
+  purpose: 'property' | 'seller-property' | 'avatar' | 'verification';
 }): Promise<{ key: string; url: string; fileName: string }> {
   const processed =
     params.file.type.startsWith('image/') && params.purpose !== 'verification'
