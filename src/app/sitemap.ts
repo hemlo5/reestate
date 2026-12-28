@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { getDb } from '@/lib/db';
 import { LOCALITIES, slugifyLocality } from '@/lib/matching';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,17 @@ function resolveBaseUrl(): string {
 const BASE_URL = resolveBaseUrl();
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const now = new Date();
+  if (PRELAUNCH_MODE) {
+    return [
+      { url: `${BASE_URL}/`, lastModified: now, changeFrequency: 'daily', priority: 1 },
+      { url: `${BASE_URL}/register`, lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
+      { url: `${BASE_URL}/broker/onboarding`, lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
+      { url: `${BASE_URL}/terms`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
+      { url: `${BASE_URL}/privacy`, lastModified: now, changeFrequency: 'monthly', priority: 0.3 },
+    ];
+  }
+
   let propItems: Awaited<ReturnType<ReturnType<typeof getDb>['listProperties']>>['items'] = [];
   let brokers: Awaited<ReturnType<ReturnType<typeof getDb>['listPublicBrokers']>> = [];
 
@@ -42,8 +54,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   } catch (err) {
     console.error('Sitemap DB error:', err);
   }
-
-  const now = new Date();
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${BASE_URL}/`, lastModified: now, changeFrequency: 'hourly', priority: 1 },

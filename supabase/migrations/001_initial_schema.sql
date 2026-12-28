@@ -240,6 +240,19 @@ create table if not exists public.saved_properties (
   primary key (user_id, property_id)
 );
 
+-- 11. PRE-LAUNCH WAITLIST
+create table if not exists public.waitlist_signups (
+  id uuid primary key default gen_random_uuid(),
+  user_id text not null unique references public.users(id) on delete cascade,
+  email text not null,
+  full_name text not null,
+  signup_type text not null check (signup_type in ('seeker', 'broker', 'owner')),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists waitlist_signups_created_at_idx
+  on public.waitlist_signups (created_at asc);
+
 -- 11. ROW LEVEL SECURITY (Defense-in-depth when direct Supabase access is enabled; server uses service-role / pg Pool)
 alter table public.users enable row level security;
 alter table public.sessions enable row level security;
@@ -252,6 +265,7 @@ alter table public.messages enable row level security;
 alter table public.notifications enable row level security;
 alter table public.broker_reviews enable row level security;
 alter table public.saved_properties enable row level security;
+alter table public.waitlist_signups enable row level security;
 
 drop policy if exists "public_read_available_properties" on public.properties;
 create policy "public_read_available_properties"

@@ -7,6 +7,7 @@ import {
   getStorage,
 } from '@/lib/storage';
 import { handleApiError } from '@/lib/api/route-helpers';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5MB server ceiling
 
@@ -24,6 +25,10 @@ export async function POST(req: Request) {
     const formData = await req.formData();
     const file = formData.get('file');
     const purpose = String(formData.get('purpose') || 'property');
+
+    if (PRELAUNCH_MODE && purpose !== 'seller-property') {
+      return NextResponse.json({ error: 'Marketplace uploads open when Hemlo launches.' }, { status: 503 });
+    }
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: 'File is required' }, { status: 400 });

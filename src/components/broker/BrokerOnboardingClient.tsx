@@ -6,6 +6,7 @@ import { useSession } from '@/components/providers/AppProviders';
 import { BrokerOnboardingWizard } from './BrokerOnboardingWizard';
 import { GoogleSignInButton } from '@/components/auth/GoogleSignInButton';
 import { apiClient } from '@/lib/api/client';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 export function BrokerOnboardingClient() {
   const router = useRouter();
@@ -27,14 +28,14 @@ export function BrokerOnboardingClient() {
 
   const handleCompleteNewBroker = async (payload: RegisterInput) => {
     await register(payload);
-    router.push('/broker/dashboard');
+    router.push(PRELAUNCH_MODE ? '/waitlist' : '/broker/dashboard');
     router.refresh();
   };
 
   const handleUpdateExistingBroker = async (updates: UpdateProfileInput) => {
     await updateProfile(updates);
     await apiClient.switchWorkspace('broker');
-    router.push('/broker/dashboard');
+    router.push(PRELAUNCH_MODE ? '/waitlist' : '/broker/dashboard');
     router.refresh();
   };
 
@@ -49,7 +50,7 @@ export function BrokerOnboardingClient() {
       avatarUrl: updates.avatarUrl,
       brokerProfile: updates.brokerProfile,
     });
-    router.push('/broker/dashboard');
+    router.push(PRELAUNCH_MODE ? '/waitlist' : '/broker/dashboard');
     router.refresh();
   };
 
@@ -57,11 +58,11 @@ export function BrokerOnboardingClient() {
     <BrokerOnboardingWizard
       existingBroker={existingBroker}
       existingSeeker={existingSeeker}
-      onCancel={() => router.push(existingBroker ? '/broker/dashboard' : '/')}
+      onCancel={() => router.push(existingBroker ? (PRELAUNCH_MODE ? '/waitlist' : '/broker/dashboard') : '/')}
       onCompleteNewBroker={handleCompleteNewBroker}
       onUpdateExistingBroker={handleUpdateExistingBroker}
       onPromoteSeekerToBroker={handlePromoteSeekerToBroker}
-      onSwitchToLogin={() => router.push('/login?role=broker&next=/broker/dashboard')}
+      onSwitchToLogin={() => router.push(`/login?role=broker&next=${PRELAUNCH_MODE ? '/broker/onboarding' : '/broker/dashboard'}`)}
     />
   );
 }

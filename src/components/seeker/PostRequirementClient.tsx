@@ -9,6 +9,7 @@ import { useSession } from '@/components/providers/AppProviders';
 import { AuthGateCard } from '@/components/AuthGateCard';
 import { SellerPropertyWizard } from './SellerPropertyWizard';
 import { PostRequirementWizard } from './PostRequirementWizard';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 export function PostRequirementClient() {
   const router = useRouter();
@@ -51,7 +52,7 @@ export function PostRequirementClient() {
     await apiClient.createRequirement(payload);
     await queryClient.invalidateQueries({ queryKey: ['seeker-requirements'] });
     await queryClient.invalidateQueries({ queryKey: ['seeker-proposals'] });
-    router.push('/seeker/requirements');
+    router.push(PRELAUNCH_MODE ? '/waitlist?type=owner&listed=1' : '/seeker/requirements');
     router.refresh();
   };
 

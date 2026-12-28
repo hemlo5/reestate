@@ -11,13 +11,13 @@ import {
   LayoutDashboard,
   MapPin,
   MessageSquareText,
-  Play,
   Search,
   UserCircle2,
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 import { useSession } from './providers/AppProviders';
 import { apiClient } from '@/lib/api/client';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 interface NavLinkItem {
   href: string;
@@ -182,6 +182,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const mobileItems = isBroker ? mobileBrokerItems : mobileSeekerItems;
 
+  if (PRELAUNCH_MODE) {
+    return (
+      <div className="min-h-screen bg-white text-[#0B1324] flex flex-col">
+        <header className="sticky top-0 z-30 border-b border-[#E6E9EF] bg-white/95 backdrop-blur-md">
+          <div className="mx-auto flex h-14 w-full max-w-7xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
+            <BrandMark href="/" />
+            <div className="flex items-center gap-2">
+              <span className="hidden rounded-full border border-[#D8E2FF] bg-[#F5F7FF] px-3 py-1.5 text-[10px] font-bold tracking-[0.12em] text-[#1A56FF] sm:inline-flex">PRE-LAUNCH</span>
+              {user ? (
+                <Link href="/waitlist" className="inline-flex min-h-9 items-center rounded-lg border border-[#D8E2FF] bg-[#F5F7FF] px-3 text-xs font-semibold text-[#1A56FF]">Queue status</Link>
+              ) : (
+                <Link href="/login?next=%2Fwaitlist" className="inline-flex min-h-9 items-center rounded-lg border border-[#E6E9EF] bg-white px-3 text-xs font-semibold text-[#0B1324] hover:bg-[#F7F8FA]">Sign in</Link>
+              )}
+            </div>
+          </div>
+        </header>
+        <main className="flex-1">{children}</main>
+        <footer className="border-t border-[#E6E9EF] bg-white px-4 py-5 sm:px-6">
+          <div className="mx-auto flex max-w-7xl flex-col gap-3 text-xs text-[#5E687A] sm:flex-row sm:items-center sm:justify-between">
+            <p>© {new Date().getFullYear()} Hemlo. North Bengaluru, coming soon.</p>
+            <nav className="flex flex-wrap gap-x-5 gap-y-2" aria-label="Legal and help links">
+              <Link href="/terms" className="hover:text-[#1A56FF]">Terms of Use</Link>
+              <Link href="/privacy" className="hover:text-[#1A56FF]">Privacy Policy</Link>
+              <Link href="/grievance" className="hover:text-[#1A56FF]">Grievance Officer</Link>
+              <Link href="/property-disclaimer" className="hover:text-[#1A56FF]">Property checks</Link>
+            </nav>
+          </div>
+        </footer>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-white text-[#0B1324] flex flex-col">
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-[#E6E9EF]">
@@ -220,17 +252,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           {/* Zone 3: Account / Sign In + Single Primary Action */}
           <div className="flex min-w-0 items-center justify-end gap-1.5 sm:gap-3 shrink-0">
-            {!isBroker && pathname === '/' && (
-              <button
-                type="button"
-                onClick={() => window.dispatchEvent(new Event('housed:open-demo'))}
-                className="md:hidden inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E6E9EF] bg-white px-2.5 text-xs font-semibold text-[#1A56FF]"
-                aria-label="Watch the Hemlo demo"
-              >
-                <Play className="h-3.5 w-3.5" />
-                <span>Demo</span>
-              </button>
-            )}
             {user?.role === 'seeker' && user.brokerProfile && (
               <button
                 type="button"

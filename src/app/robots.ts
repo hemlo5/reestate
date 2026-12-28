@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 function resolveBaseUrl(): string {
   const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
@@ -24,6 +25,19 @@ function resolveBaseUrl(): string {
 const BASE_URL = resolveBaseUrl();
 
 export default function robots(): MetadataRoute.Robots {
+  if (PRELAUNCH_MODE) {
+    return {
+      rules: [
+        {
+          userAgent: '*',
+          allow: ['/', '/login', '/register', '/waitlist', '/broker/onboarding', '/terms', '/privacy', '/grievance', '/property-disclaimer'],
+          disallow: ['/map', '/properties', '/brokers', '/locations', '/seeker/', '/broker/', '/api/'],
+        },
+      ],
+      sitemap: `${BASE_URL.replace(/\/$/, '')}/sitemap.xml`,
+    };
+  }
+
   return {
     rules: [
       {

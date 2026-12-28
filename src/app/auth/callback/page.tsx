@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { getSupabaseBrowserClient } from '@/lib/auth/supabase-browser';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 export default function AuthCallbackPage() {
   const params = useSearchParams();
@@ -26,7 +27,7 @@ export default function AuthCallbackPage() {
         window.sessionStorage.removeItem('hemlo:google-role');
         window.sessionStorage.removeItem('hemlo:google-next');
         const next = params.get('next');
-        const fallback = result.user.role === 'broker' ? '/broker/dashboard' : '/';
+        const fallback = PRELAUNCH_MODE ? '/waitlist' : result.user.role === 'broker' ? '/broker/dashboard' : '/';
         const destination = next && next.startsWith('/') && !next.startsWith('//') ? next : fallback;
         // Reload the app after the session-cookie response so the server layout
         // reads the new session before rendering the account and dashboard UI.

@@ -5,6 +5,8 @@ import {
   createSellerRequirementSchema,
 } from '@/lib/validation/schemas';
 import { handleApiError, parseJsonBody } from '@/lib/api/route-helpers';
+import { AppError } from '@/lib/db/errors';
+import { PRELAUNCH_MODE } from '@/lib/launch-mode';
 
 export async function GET() {
   try {
@@ -23,6 +25,10 @@ export async function POST(req: Request) {
     const parsed = (raw as { kind?: string })?.kind === 'selling'
       ? createSellerRequirementSchema.parse(raw)
       : createRequirementSchema.parse(raw);
+
+    if (PRELAUNCH_MODE && parsed.kind !== 'selling') {
+      throw new AppError('Buyer requirements open when Hemlo launches.', 503, 'PRELAUNCH_ONLY');
+    }
 
     const requirement = await getDb().createRequirement(seeker, parsed);
     return NextResponse.json({ requirement }, { status: 201 });
